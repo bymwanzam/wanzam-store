@@ -994,6 +994,15 @@ class SiteSettingsTests(TestCase):
         sms.send("0241234567", f"{self.SiteSettings.name()}: hello")
         self.assertEqual(sms.outbox[-1]["message"], "Kente Mart: hello")
 
+    def test_old_settings_cached_during_save_are_cleared_after_commit(self):
+        from django.core.cache import cache
+        old = {"settings": self.SiteSettings.objects.get(pk=1), "phones": []}
+        with self.captureOnCommitCallbacks(execute=True):
+            self.edit(site_name="Kente Mart")
+            # Another server process loads a page before the save is committed and caches the old settings.
+            cache.set(self.SiteSettings.CACHE_KEY, old)
+        self.assertEqual(self.SiteSettings.name(), "Kente Mart")
+
     def test_credit_without_link_is_plain_text(self):
         self.edit(designed_by="Studio Ama")
         page = self.client.get(reverse("core:home"))

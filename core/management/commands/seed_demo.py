@@ -298,7 +298,8 @@ class Command(BaseCommand):
             f"  customer@wanzam.com (shopper)\n"
             + "".join(f"  {e} (vendor: {n})\n" for n, _, _, e in STORES)
             + "  rider@wanzam.com (delivery rider)\n"
-            + "Create an admin with: python manage.py createsuperuser"
+            + "Create an admin with: python manage.py createsuperuser\n"
+            + "After the demo, remove it all with: python manage.py remove_demo (preview), then add --yes"
         ))
 
     def seed_flash_sales(self):

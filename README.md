@@ -55,7 +55,9 @@ Setting up from scratch on another machine: `py -3.14 -m venv .venv`, then `.ven
 
 ### Demo accounts (from `seed_demo`)
 
-Password for all: `wanzam-demo-2026`. **Delete these accounts before going live.**
+Password for all: `wanzam-demo-2026`. **Remove the demo before going live:** `python manage.py remove_demo` shows
+what would go (demo accounts, stores, products, photos, banners, hubs, coupons and every order or parcel linked to
+them); `python manage.py remove_demo --yes` removes it. Real data stays. See [DEPLOY-NAMECHEAP.md](DEPLOY-NAMECHEAP.md).
 
 | Email | Role |
 |---|---|

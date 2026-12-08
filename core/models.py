@@ -150,7 +150,7 @@ class SiteSettings(models.Model):
             from django.conf import settings as conf
             obj, _ = cls.objects.get_or_create(pk=1, defaults={"site_name": conf.SITE_NAME})
             data = {"settings": obj, "phones": list(ContactPhone.objects.filter(is_active=True))}
-            cache.set(cls.CACHE_KEY, data, 60 * 60)
+            cache.set(cls.CACHE_KEY, data, 5 * 60)  # short, so a stale copy can't linger
         return data["settings"], data["phones"]
 
     @classmethod

@@ -45,7 +45,9 @@ cPanel > **Setup Python App** > **Create Application**:
 | Application Entry point | `application` |
 | Passenger log file | `/home/cpuser/wanzam/logs/passenger.log` |
 
-Click **Create**. At the top of the app page cPanel shows a command starting with `source /home/cpuser/virtualenv/...`:
+Click **Create**. Then, under **Environment variables**, click **Add variable**: name `PYTHONUTF8`, value `1`, and
+**Save** (cPanel starts Python with a plain-English text setting otherwise, and characters like ₵ can break things).
+At the top of the app page cPanel shows a command starting with `source /home/cpuser/virtualenv/...`:
 copy it, you need it below.
 
 ## 5. Upload the files
@@ -73,6 +75,20 @@ python manage.py createsuperuser
 
 (Use the exact `source` command cPanel showed you.) Optional, to fill an empty shop with demo products,
 delivery fees and coupons: `python manage.py seed_demo`.
+
+**Removing the demo later** (after showing it to clients and store owners):
+
+```
+python manage.py remove_demo          # shows what would be removed, removes nothing
+python manage.py remove_demo --yes    # removes it
+```
+
+This removes the demo accounts (`...@wanzam.com`), their stores and products and photos, and every order and
+parcel linked to them, including test orders real people placed on demo products (the preview lists these).
+Demo banners, contact numbers, hubs and the WELCOME10/FREESHIP coupons go too. Real stores, products, customers and
+orders stay. Categories and delivery fees stay because real stores use them; add `--categories` (removes only
+those no product uses) or `--delivery-rates` to remove them as well. Back up the database first
+(cPanel > phpMyAdmin > Export) in case something real was mixed in.
 
 Then go back to **Setup Python App** and click **Restart**. Open `https://yourdomain.com`; the admin is at
 `https://yourdomain.com/admin/`. In the admin set the store name, logo and contact details under Site settings.
@@ -128,6 +144,8 @@ Terminal. Then delete `data.json` from the server (it contains customer details)
 
 ## If something goes wrong
 
+- **"Internal Server Error" (plain page from the server):** the app didn't start. Read `wanzam/stderr.log`. A
+  `UnicodeEncodeError` there means the `PYTHONUTF8=1` environment variable (step 4) is missing.
 - **The site shows an error page:** read `wanzam/logs/passenger.log` (and `stderr.log` if there is one).
   Temporarily setting `DEBUG=true` + Restart shows the full error in the browser; turn it back off straight away.
 - **"Bad Request (400)":** your domain is missing from `ALLOWED_HOSTS` in `.env`.

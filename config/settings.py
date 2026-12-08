@@ -38,6 +38,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # serves /static/ itself (no web-server setup needed)
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -69,6 +70,14 @@ WSGI_APPLICATION = "config.wsgi.application"
 
 # SQLite by default; set DB_ENGINE=mysql (and DB_* values) to use MySQL instead.
 if os.environ.get("DB_ENGINE", "sqlite").lower() == "mysql":
+    try:
+        import MySQLdb  # noqa: F401  (mysqlclient, if it could be installed)
+    except ImportError:
+        # Shared hosting usually can't compile mysqlclient, so use pure-Python PyMySQL in its place.
+        import pymysql
+
+        pymysql.version_info = (2, 2, 1, "final", 0)  # Django checks for mysqlclient 2.2.1+
+        pymysql.install_as_MySQLdb()
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.mysql",
@@ -77,7 +86,8 @@ if os.environ.get("DB_ENGINE", "sqlite").lower() == "mysql":
             "PASSWORD": os.environ.get("DB_PASSWORD", ""),
             "HOST": os.environ.get("DB_HOST", "127.0.0.1"),
             "PORT": os.environ.get("DB_PORT", "3306"),
-            "OPTIONS": {"charset": "utf8mb4"},
+            "OPTIONS": {"charset": "utf8mb4", "init_command": "SET sql_mode='STRICT_TRANS_TABLES'"},
+            "CONN_MAX_AGE": int(os.environ.get("DB_CONN_MAX_AGE", "60")),
         }
     }
 else:
@@ -117,9 +127,16 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
-STATIC_ROOT = BASE_DIR / "staticfiles"
+STATIC_ROOT = Path(os.environ.get("STATIC_ROOT", BASE_DIR / "staticfiles"))
 MEDIA_URL = "media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT", BASE_DIR / "media"))
+# Let Django serve uploaded photos when DEBUG is off. Needed on shared hosting unless MEDIA_ROOT is a folder
+# the web server already serves (e.g. public_html/media). Fine for a small shop.
+SERVE_MEDIA = env_bool("SERVE_MEDIA", False)
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -133,6 +150,7 @@ EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)  # port 465 (e.g. cPanel mail); then set EMAIL_USE_TLS=false
 EMAIL_TIMEOUT = 15
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Wanzam <no-reply@wanzam.com>")
 # Full address of the site, used for links inside emails.
@@ -167,6 +185,8 @@ LOGGING = {
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "loggers": {
+        # Server errors go to the console, which Passenger writes to stderr.log on shared hosting.
+        "django.request": {"handlers": ["console"], "level": "ERROR"},
         "orders.notifications": {"handlers": ["console"], "level": "INFO"},
         "core.sms": {"handlers": ["console"], "level": "INFO"},
         "parcels.notifications": {"handlers": ["console"], "level": "INFO"},
@@ -209,6 +229,8 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = env_bool("SECURE_COOKIES", True)
     CSRF_COOKIE_SECURE = env_bool("SECURE_COOKIES", True)
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", False)
+    SECURE_CONTENT_TYPE_NOSNIFF = True
 
 # --- Vendor payouts ---
 # Days after delivery before an item's earnings can be paid out (time for returns and complaints).

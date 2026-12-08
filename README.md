@@ -336,6 +336,8 @@ Covers checkout and stock reservation, cancelling and restocking, vendor isolati
 
 ## Going live checklist
 
+On Namecheap (or any cPanel) shared hosting, follow [DEPLOY-NAMECHEAP.md](DEPLOY-NAMECHEAP.md): `python deploy/build_package.py` makes the zip to upload.
+
 - `DEBUG=false`, a long random `SECRET_KEY`, real `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`
 - MySQL or PostgreSQL instead of SQLite (`DB_ENGINE=mysql` + `pip install mysqlclient`)
 - `python manage.py collectstatic`; serve `staticfiles/` and `media/` from the web server

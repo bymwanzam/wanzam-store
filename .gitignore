@@ -8,3 +8,5 @@ staticfiles/
 sent_emails/
 .DS_Store
 sent_sms/
+dist/
+logs/

@@ -285,3 +285,13 @@ a.vx-kpi.is-current { border-color: var(--kpi); box-shadow: 0 0 0 3px color-mix(
   background: rgba(255, 255, 255, .95); box-shadow: 0 4px 14px rgba(0, 0, 0, .15); font-size: .8rem; color: #4b5059; }
 .pc-map-wrap.is-offline .pc-map-offline { display: block; }
 .pc-map-wrap.is-offline .pc-map { background: repeating-linear-gradient(45deg, #eef3f4 0 12px, #e6edef 12px 24px); }
+
+/* ---------- Live rider position ---------- */
+.pc-pin-live { display: grid; place-items: center; border-radius: 999px; background: #7c3aed; color: #fff;
+  border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(124, 58, 237, .25), 0 4px 12px rgba(20, 22, 28, .3); }
+.pc-pin-live svg { width: 18px; height: 18px; }
+.pc-key-live { background: #7c3aed; }
+.pc-live-note { color: #6d28d9; font-weight: 650; }
+.ops-live { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.ops-live-switch { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; max-width: 60ch; }
+.ops-live-switch input { width: 20px; height: 20px; margin-top: 2px; accent-color: #7c3aed; flex: none; }

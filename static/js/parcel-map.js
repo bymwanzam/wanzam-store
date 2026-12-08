@@ -56,6 +56,35 @@
       .addTo(map).bindPopup("<strong>" + esc(now.status) + "</strong>" + (now.label ? "<br>" + esc(now.label) : ""));
   }
 
+  // The rider's live position (while out for delivery and they're sharing it), refreshed every 30 s.
+  var riderIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3"/><path d="M6 21v-2a6 6 0 0 1 12 0v2"/></svg>';
+  var riderMarker = null, note = document.querySelector("[data-live-note]");
+  function showLive(live) {
+    if (!live) {
+      if (riderMarker) { map.removeLayer(riderMarker); riderMarker = null; }
+      if (note) note.hidden = true;
+      return;
+    }
+    var at = new Date(live.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    if (!riderMarker) {
+      riderMarker = L.marker([live.lat, live.lng], { icon: pin("pc-pin-live", riderIcon, 34), zIndexOffset: 2000, keyboard: false }).addTo(map);
+    } else {
+      riderMarker.setLatLng([live.lat, live.lng]);
+    }
+    riderMarker.bindPopup("<strong>Rider</strong><br><small>Updated " + esc(at) + "</small>");
+    if (note) { note.hidden = false; note.textContent = "Live: the rider's position, updated " + at + "."; }
+  }
+  if (data.live) { showLive(data.live); bounds.push([data.live.lat, data.live.lng]); }
+  if (data.live_url && window.fetch) {
+    setInterval(function () {
+      if (document.hidden) return;  // don't poll from a background tab
+      fetch(data.live_url, { credentials: "same-origin", headers: { Accept: "application/json" } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (d) showLive(d.live); })
+        .catch(function () {});
+    }, 30000);
+  }
+
   if (bounds.length > 1) map.fitBounds(bounds, { padding: [36, 36], maxZoom: 13 });
   else if (bounds.length) map.setView(bounds[0], 12);
   else map.setView([7.95, -1.03], 6);  // Ghana

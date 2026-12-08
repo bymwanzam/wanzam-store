@@ -58,9 +58,22 @@
   </div>
   <div class="vx-kpi vx-kpi-orange">
     <span class="vx-kpi-icon">{% include "partials/icon.html" with name="phone" %}</span>
-    <span class="vx-kpi-label">Cash collected today</span><span class="vx-kpi-value">{{ cash_today|money }}</span><span class="vx-kpi-foot">From {{ cash_count }} parcel{{ cash_count|pluralize }}. Hand it in at the hub.</span>
+    <span class="vx-kpi-label">Cash with you</span><span class="vx-kpi-value">{{ money.cash|money }}</span><span class="vx-kpi-foot">{% if money.cash %}From {{ money.cash_parcels }} parcel{{ money.cash_parcels|pluralize }}. Hand it in at the hub.{% else %}Nothing to hand in{% endif %}</span>
+  </div>
+  <div class="vx-kpi vx-kpi-violet">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="shield" %}</span>
+    <span class="vx-kpi-label">Pay earned</span><span class="vx-kpi-value">{{ money.pay|money }}</span><span class="vx-kpi-foot">{{ money.jobs }} job{{ money.jobs|pluralize }} not paid yet · {{ rider.pay_per_pickup|money }} a pickup, {{ rider.pay_per_delivery|money }} a delivery</span>
   </div>
 </section>
+{% endif %}
+
+{% if not desk %}
+<form class="vx-card ops-live" method="post" action="{% url 'parcels:rider_location' %}" data-live-share
+      data-stop-url="{% url 'parcels:rider_location_stop' %}">{% csrf_token %}
+  <label class="ops-live-switch"><input type="checkbox" data-live-toggle> <span><strong>Share my live location</strong>
+    <span class="vx-sub">Receivers of parcels that are out for delivery with you can follow you on the map while this page is open. Switch it off when you finish.</span></span></label>
+  <span class="vx-muted small" data-live-status aria-live="polite"></span>
+</form>
 {% endif %}
 
 <div class="vx-card ops-jobs">
@@ -81,7 +94,7 @@
         <span class="ops-meta">
           <span class="pill {{ p.status }}">{{ p.get_status_display }}</span>
           {% if desk %}<span class="vx-sub">{% if p.rider %}Rider: {{ p.rider.user.first_name|default:p.rider.user }}{% else %}<b class="vx-bad">No rider</b>{% endif %}</span>{% endif %}
-          {% if p.cash_to_collect %}<span class="ops-cash">Collect {{ p.total|money }} at {{ p.cash_to_collect }}</span>{% endif %}
+          {% if p.cash_at_pickup and p.status == "booked" %}<span class="ops-cash">Collect {{ p.cash_at_pickup|money }} at pickup</span>{% elif p.cash_at_delivery %}<span class="ops-cash">Collect {{ p.cash_at_delivery|money }} at delivery</span>{% endif %}
         </span>
         <span class="vx-arrow" aria-hidden="true">→</span>
       </a>
@@ -93,4 +106,47 @@
   <div class="vx-empty-mini">{% include "partials/icon.html" with name="truck" %}<p>{% if desk %}No parcels here.{% else %}No jobs right now. New ones appear here when dispatch assigns them to you.{% endif %}</p></div>
   {% endif %}
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Live location for riders: sends the phone's position at most every 30 seconds while switched on
+  // and this page is open. The switch is remembered on this phone only.
+  (function () {
+    var form = document.querySelector("[data-live-share]");
+    if (!form || !navigator.geolocation) { if (form) form.hidden = true; return; }
+    var box = form.querySelector("[data-live-toggle]"), status = form.querySelector("[data-live-status]");
+    var token = form.querySelector("input[name=csrfmiddlewaretoken]").value, watch = null, last = 0;
+    function post(url, body) {
+      body = body || new URLSearchParams();
+      return fetch(url, { method: "POST", credentials: "same-origin", headers: { "X-CSRFToken": token }, body: body });
+    }
+    function start() {
+      status.textContent = "Finding your position…";
+      watch = navigator.geolocation.watchPosition(function (pos) {
+        var now = Date.now();
+        if (now - last < 30000) return;
+        last = now;
+        var body = new URLSearchParams({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        post(form.action, body).then(function (r) {
+          status.textContent = r.ok ? "Sharing. Last sent " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + "." : "Couldn't send your position.";
+        }).catch(function () { status.textContent = "No connection. We'll keep trying."; });
+      }, function () {
+        status.textContent = "Location is blocked. Allow it for this site in your phone's settings.";
+        box.checked = false; remember(false);
+      }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
+    }
+    function stop() {
+      if (watch !== null) navigator.geolocation.clearWatch(watch);
+      watch = null; last = 0;
+      post(form.dataset.stopUrl).catch(function () {});
+      status.textContent = "Not sharing.";
+    }
+    function remember(on) { try { localStorage.setItem("riderLiveShare", on ? "1" : ""); } catch (e) {} }
+    box.addEventListener("change", function () { remember(box.checked); if (box.checked) start(); else stop(); });
+    var saved = false;
+    try { saved = localStorage.getItem("riderLiveShare") === "1"; } catch (e) {}
+    if (saved) { box.checked = true; start(); } else { status.textContent = "Not sharing."; }
+  })();
+</script>
 {% endblock %}

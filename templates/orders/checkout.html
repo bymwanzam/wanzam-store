@@ -46,18 +46,56 @@
       {% for line in lines %}
       <li>
         <span class="vx-line-img vx-line-img-sm">{% if line.product.image %}<img src="{{ line.product.image.url }}" alt="">{% else %}<span>{{ line.product.name|first }}</span>{% endif %}<b>{{ line.quantity }}</b></span>
-        <span class="vx-mini-name"><strong>{{ line.product.name }}</strong><span class="vx-sub">{{ line.quantity }} × {{ line.unit_price|money }}{% if line.flash_sale %} · <span class="vx-hot-text">⚡ Flash</span>{% endif %}</span></span>
+        <span class="vx-mini-name"><strong>{{ line.name }}</strong><span class="vx-sub">{{ line.quantity }} × {{ line.unit_price|money }}{% if line.flash_sale %} · <span class="vx-hot-text">⚡ Flash</span>{% endif %}</span></span>
         <strong>{{ line.total|money }}</strong>
       </li>
       {% endfor %}
     </ul>
     <dl>
       <dt>Subtotal</dt><dd>{{ subtotal|money }}</dd>
-      <dt>Delivery</dt><dd>{% if shipping %}{{ shipping|money }}{% else %}<span class="vx-free">Free</span>{% endif %}</dd>
+      <dt>Delivery<span data-ship-region>{% if region_known %} to {{ totals.region }}{% endif %}</span></dt><dd data-ship>{% if shipping %}{{ shipping|money }}{% else %}<span class="vx-free">Free</span>{% endif %}</dd>
+      {% if totals.coupon %}<dt>Coupon {{ totals.coupon.code }}</dt><dd class="vx-discount" data-discount>−{{ totals.discount|money }}</dd>{% endif %}
     </dl>
-    <div class="vx-total"><span>Total</span><strong>{{ total|money }}</strong></div>
+    {% if not region_known %}<p class="vx-muted vx-note" data-ship-hint>Choose your region to see the exact delivery fee.</p>{% endif %}
+    <p class="vx-muted vx-note" data-ship-eta{% if not totals.region %} hidden{% endif %}></p>
+    <div class="vx-total"><span>Total</span><strong data-total>{{ total|money }}</strong></div>
     <button class="btn btn-brand btn-block vx-cta" type="submit">{% include "partials/icon.html" with name="shield" %} Place order</button>
     <p class="vx-muted vx-center">By placing your order you agree to our terms of sale.</p>
   </aside>
 </form>
+{{ pricing|json_script:"pricing" }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Update the delivery fee and total as soon as a region is chosen. The server works it out
+  // again when the order is placed, so this is only for showing it early.
+  (function () {
+    var data = JSON.parse(document.getElementById("pricing").textContent);
+    var select = document.getElementById("{{ form.region.id_for_label }}");
+    if (!select) return;
+    var symbol = data.symbol;
+    function money(n) { return symbol + " " + n.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function cents(s) { return Math.round(parseFloat(s) * 100); }
+    function update() {
+      var region = select.value, rate = data.rates[region] || data.default;
+      var subtotal = cents(data.subtotal);
+      var ship = subtotal >= cents(rate[1]) ? 0 : cents(rate[0]);
+      var discount = 0;
+      if (data.coupon) discount = data.coupon.free_delivery ? ship : cents(data.coupon.items_discount);
+      document.querySelector("[data-ship]").innerHTML = ship ? money(ship / 100) : '<span class="vx-free">Free</span>';
+      document.querySelector("[data-ship-region]").textContent = region ? " to " + region : "";
+      var d = document.querySelector("[data-discount]");
+      if (d) d.textContent = "−" + money(discount / 100);
+      document.querySelector("[data-total]").textContent = money((subtotal + ship - discount) / 100);
+      var hint = document.querySelector("[data-ship-hint]");
+      if (hint) hint.hidden = !!region;
+      var eta = document.querySelector("[data-ship-eta]");
+      eta.hidden = !(region && rate[2]);
+      eta.textContent = region && rate[2] ? "Usual delivery time to " + region + ": " + rate[2] + "." : "";
+    }
+    select.addEventListener("change", update);
+    update();
+  })();
+</script>
 {% endblock %}

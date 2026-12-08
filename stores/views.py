@@ -5,18 +5,20 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Count, Q, Sum
+from django.db import transaction
+from django.db.models import Count, Max, Q, Sum
 from django.db.models.functions import TruncDate
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from catalog.models import Product
+from catalog.models import Product, ProductImage
 from orders import notifications
 from orders.models import Order, OrderItem
 
-from .forms import ProductForm, StoreForm
-from .models import Store
+from . import payouts
+from .forms import MAX_GALLERY, PayoutDetailsForm, ProductForm, StoreForm, VariantFormSet
+from .models import Payout, Store
 
 
 def vendor_required(view):
@@ -82,6 +84,7 @@ def dashboard(request, store):
         "pending_count": items.filter(status=OrderItem.Status.PENDING).count(),
         "processing_count": items.filter(status=OrderItem.Status.PROCESSING).count(),
         "out_of_stock": products.filter(stock=0, is_active=True).count(),
+        "available": payouts.balances(store)["available"],
     }
     context.update(_sales_chart(live))
     return render(request, "stores/dashboard.html", context)
@@ -128,27 +131,45 @@ def product_list(request, store):
     return render(request, "stores/product_list.html", {"store": store, "page": page, "q": q})
 
 
+def _product_form(request, store, product=None):
+    """Add or edit a product with its options and extra photos (one page, one save)."""
+    editing = product is not None
+    instance = product or Product(store=store)
+    form = ProductForm(request.POST or None, request.FILES or None, instance=instance)
+    # A post without the options table (e.g. from an older page) leaves the options as they are.
+    with_options = request.method != "POST" or "opt-TOTAL_FORMS" in request.POST
+    variants = VariantFormSet(request.POST if request.method == "POST" and with_options else None,
+                              instance=instance, prefix="opt")
+    if request.method == "POST" and form.is_valid() and (not with_options or variants.is_valid()):
+        with transaction.atomic():
+            saved = form.save(commit=False)
+            saved.store = store
+            saved.save()
+            if with_options:
+                variants.instance = saved
+                variants.save()
+            for photo_id in request.POST.getlist("remove_photo"):
+                ProductImage.objects.filter(pk=photo_id, product=saved).delete()
+            start = (saved.gallery.aggregate(m=Max("sort_order"))["m"] or 0) + 1
+            for n, photo in enumerate(form.cleaned_data["new_photos"]):
+                ProductImage.objects.create(product=saved, image=photo, sort_order=start + n)
+            saved.sync_stock()
+        messages.success(request, f"{saved.name} was {'updated' if editing else 'added'}.")
+        return redirect("stores:product_list")
+    return render(request, "stores/product_form.html", {
+        "store": store, "form": form, "variants": variants, "product": product, "creating": not editing,
+        "gallery": product.gallery.all() if editing else [], "max_gallery": MAX_GALLERY,
+    })
+
+
 @vendor_required
 def product_create(request, store):
-    form = ProductForm(request.POST or None, request.FILES or None)
-    if request.method == "POST" and form.is_valid():
-        product = form.save(commit=False)
-        product.store = store
-        product.save()
-        messages.success(request, f"{product.name} was added.")
-        return redirect("stores:product_list")
-    return render(request, "stores/product_form.html", {"store": store, "form": form, "creating": True})
+    return _product_form(request, store)
 
 
 @vendor_required
 def product_edit(request, store, pk):
-    product = get_object_or_404(Product, pk=pk, store=store)
-    form = ProductForm(request.POST or None, request.FILES or None, instance=product)
-    if request.method == "POST" and form.is_valid():
-        form.save()
-        messages.success(request, f"{product.name} was updated.")
-        return redirect("stores:product_list")
-    return render(request, "stores/product_form.html", {"store": store, "form": form, "product": product})
+    return _product_form(request, store, get_object_or_404(Product, pk=pk, store=store))
 
 
 @vendor_required
@@ -222,9 +243,31 @@ def item_status(request, store, pk):
 
 @vendor_required
 def settings_view(request, store):
-    form = StoreForm(request.POST or None, request.FILES or None, instance=store)
-    if request.method == "POST" and form.is_valid():
+    which = request.POST.get("section") if request.method == "POST" else None
+    form = StoreForm(request.POST if which == "store" else None, request.FILES if which == "store" else None,
+                     instance=store)
+    payout_form = PayoutDetailsForm(request.POST if which == "payout" else None, instance=store, prefix="payout")
+    if which == "store" and form.is_valid():
         form.save()
         messages.success(request, "Store details saved.")
         return redirect("stores:settings")
-    return render(request, "stores/settings.html", {"store": store, "form": form})
+    if which == "payout" and payout_form.is_valid():
+        payout_form.save()
+        messages.success(request, "Payout details saved.")
+        return redirect("stores:payouts")
+    return render(request, "stores/settings.html", {"store": store, "form": form, "payout_form": payout_form})
+
+
+@vendor_required
+def payout_list(request, store):
+    page = Paginator(store.payouts.all(), 20).get_page(request.GET.get("page"))
+    return render(request, "stores/payouts.html", {
+        "store": store, "page": page, "b": payouts.balances(store),
+    })
+
+
+@vendor_required
+def payout_detail(request, store, pk):
+    payout = get_object_or_404(Payout, pk=pk, store=store)
+    items = payout.items.select_related("order").order_by("order__created_at")
+    return render(request, "stores/payout_detail.html", {"store": store, "payout": payout, "items": items})

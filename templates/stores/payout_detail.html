@@ -1,0 +1,25 @@
+{% extends "stores/_layout.html" %}{% load shop %}
+{% block dash_title %}Payout {{ payout.paid_at|date:"j M Y" }}{% endblock %}
+{% block dash %}
+<div class="breadcrumbs"><a href="{% url 'stores:payouts' %}">Payouts</a> › {{ payout.paid_at|date:"j M Y" }}</div>
+<h1>{{ payout.amount|money }} paid on {{ payout.paid_at|date:"j F Y" }}</h1>
+<p class="muted">{{ payout.get_method_display }}{% if payout.paid_to %} to {{ payout.paid_to }}{% endif %} · Reference <strong>{{ payout.reference }}</strong>{% if payout.note %} · {{ payout.note }}{% endif %}</p>
+<div class="card">
+  <table class="table stack">
+    <thead><tr><th>Order</th><th>Item</th><th>Delivered</th><th style="text-align:right">Sale</th><th style="text-align:right">Commission</th><th style="text-align:right">You get</th></tr></thead>
+    <tbody>
+    {% for i in items %}
+      <tr>
+        <td><a href="{% url 'stores:order_detail' i.order.number %}">{{ i.order.number }}</a></td>
+        <td>{{ i.quantity }} × {{ i.product_name }}</td>
+        <td>{{ i.delivered_at|date:"j M Y"|default:"–" }}</td>
+        <td style="text-align:right">{{ i.line_total|money }}</td>
+        <td style="text-align:right">−{{ i.commission|money }}</td>
+        <td style="text-align:right;font-weight:700">{{ i.vendor_earning|money }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="5"><strong>Total</strong></td><td style="text-align:right"><strong>{{ payout.amount|money }}</strong></td></tr></tfoot>
+  </table>
+</div>
+{% endblock %}

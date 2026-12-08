@@ -1,5 +1,6 @@
 from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
@@ -9,7 +10,8 @@ from cart.cart import Cart
 
 from . import notifications
 from .forms import CheckoutForm
-from .models import Order
+from .models import DeliveryRate, Order
+from .pricing import totals
 from .services import CheckoutError, place_order
 
 
@@ -34,9 +36,16 @@ def checkout(request):
         messages.info(request, "Your cart is empty.")
         return redirect("cart:detail")
     subtotal = Cart.subtotal_of(lines)
-    shipping = Cart.shipping_for(subtotal)
-
     user = request.user
+    if cart.coupon_code and request.method == "GET":
+        # When placing the order, a code that stopped working stops the order instead (see place_order),
+        # so nobody is charged more than the total they were shown.
+        check = totals(subtotal, None, cart.coupon_code, user)
+        if check.coupon_problem:
+            # Tell them now, rather than failing when they press "Place order".
+            messages.warning(request, f"{check.coupon_problem} The code was removed.")
+            cart.coupon_code = ""
+
     last = user.orders.first()
     initial = {"full_name": user.get_full_name(), "email": user.email, "phone": user.phone}
     if last:
@@ -48,7 +57,7 @@ def checkout(request):
         try:
             order = place_order(
                 user=user, cart=cart, details=details, payment_method=form.cleaned_data["payment_method"],
-                expected_subtotal=_shown_subtotal(request),
+                expected_subtotal=_shown_subtotal(request), coupon_code=cart.coupon_code,
             )
         except CheckoutError as exc:
             messages.error(request, str(exc))
@@ -60,8 +69,21 @@ def checkout(request):
         messages.success(request, "Thank you! Your order has been placed. Pay with cash when it arrives.")
         return redirect(order)
 
+    region = form["region"].value() or None
+    t = totals(subtotal, region, cart.coupon_code, user)
+    rates = {r: [str(fee), str(free_over), estimate] for r, (fee, free_over, estimate) in DeliveryRate.table().items()}
     return render(request, "orders/checkout.html", {
-        "form": form, "lines": lines, "subtotal": subtotal, "shipping": shipping, "total": subtotal + shipping,
+        "form": form, "lines": lines, "subtotal": subtotal, "shipping": t.shipping, "total": t.total, "totals": t,
+        "region_known": bool(region),
+        # For the script that updates the delivery fee and total when the region changes.
+        "pricing": {
+            "subtotal": str(subtotal), "rates": rates, "symbol": settings.CURRENCY_SYMBOL,
+            "default": [str(DeliveryRate.default_fee()), str(DeliveryRate.default_free_over())],
+            "coupon": None if not t.coupon else {
+                "free_delivery": t.coupon.kind == t.coupon.Kind.FREE_DELIVERY,
+                "items_discount": str(t.coupon.discount_for(subtotal, 0)),
+            },
+        },
     })
 
 

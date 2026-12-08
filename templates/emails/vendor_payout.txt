@@ -1,0 +1,10 @@
+{% load shop %}Hi {{ store.name }},
+
+We sent you {{ payout.amount|money }} by {{ payout.get_method_display }}{% if payout.paid_to %} to {{ payout.paid_to }}{% endif %} on {{ payout.paid_at|date:"j F Y" }}.
+Reference: {{ payout.reference }}
+
+{% for item in items %}- {{ item.quantity }} x {{ item.product_name }} (order {{ item.order.number }}): {{ item.vendor_earning|money }}
+{% endfor %}
+Statement: {{ url }}
+
+{{ SITE_NAME }}

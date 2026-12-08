@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% load shop %}
+{% block title %}Your wishlist · {{ SITE_NAME }}{% endblock %}
+{% block body_class %}catalog{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="sx-hero">
+    <div class="sx-hero-text">
+      <nav class="sx-crumbs" aria-label="Breadcrumb"><a href="{% url 'core:home' %}">Home</a> <span>›</span> <a href="{% url 'accounts:profile' %}">My account</a> <span>›</span> <span aria-current="page">Wishlist</span></nav>
+      <h1>Your wishlist</h1>
+      <p>{% if products %}{{ products|length }} saved item{{ products|length|pluralize }}. Tap the heart on any product to save or remove it.{% else %}Tap the heart on any product to save it for later.{% endif %}</p>
+    </div>
+  </section>
+  {% if products %}
+  <div class="grid">{% for product in products %}{% include "partials/product_card.html" %}{% endfor %}</div>
+  {% else %}
+  <div class="sx-card sx-empty">
+    <p>Nothing saved yet.</p>
+    <a class="btn btn-brand" href="{% url 'catalog:product_list' %}">Start shopping</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

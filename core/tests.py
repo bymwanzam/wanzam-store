@@ -797,7 +797,7 @@ class FlashSaleTests(MarketplaceTestCase):
     def place(self, qty, **post):
         self.add(self.pb, qty)
         data = {"full_name": "Ama Mensah", "email": "c@x.com", "phone": "0240000000",
-                "address": "1 Main St", "city": "Accra", "payment_method": "cod", **post}
+                "address": "1 Main St", "city": "Accra", "region": "Greater Accra", "payment_method": "cod", **post}
         with self.captureOnCommitCallbacks(execute=True):
             return self.client.post(reverse("orders:checkout"), data)
 
@@ -1034,3 +1034,40 @@ class SiteSettingsTests(TestCase):
         self.assertRedirects(response, reverse("admin:core_sitesettings_change", args=[1]))
         self.assertEqual(self.client.get(response["Location"]).status_code, 200)
         self.assertEqual(self.client.get(reverse("admin:core_sitesettings_add")).status_code, 403)
+
+
+class BackgroundTaskTests(MarketplaceTestCase):
+    """Emails and texts go through core.tasks.run_later."""
+
+    @override_settings(BACKGROUND_TASKS=True)
+    def test_queued_when_background_tasks_are_on(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pa)
+        with mock.patch("django_q.tasks.async_task") as queue, self.captureOnCommitCallbacks(execute=True):
+            self.checkout()
+        order = Order.objects.get()
+        queue.assert_called_once()
+        self.assertEqual(queue.call_args.args, ("orders.notifications._send_confirmation", order.pk, False))
+        self.assertEqual(len(mail.outbox), 0)  # the worker sends it, not the request
+
+        # The queued task does the sending when the worker runs it.
+        from django.utils.module_loading import import_string
+        import_string(queue.call_args.args[0])(*queue.call_args.args[1:])
+        self.assertEqual(len(mail.outbox), 2)  # customer + vendor
+
+    @override_settings(BACKGROUND_TASKS=True)
+    def test_sent_straight_away_if_the_queue_is_down(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pa)
+        with mock.patch("django_q.tasks.async_task", side_effect=RuntimeError("db locked")), \
+                self.assertLogs("core.tasks", level="ERROR"), self.captureOnCommitCallbacks(execute=True):
+            self.checkout()
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_a_failing_task_does_not_break_the_request(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pa)
+        with mock.patch("orders.notifications._items_by_store", side_effect=RuntimeError("boom")), \
+                self.assertLogs("core.tasks", level="ERROR"), self.captureOnCommitCallbacks(execute=True):
+            resp = self.checkout()
+        self.assertRedirects(resp, Order.objects.get().get_absolute_url())

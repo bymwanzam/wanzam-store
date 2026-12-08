@@ -3,7 +3,23 @@
 {% block dash %}
 <h1>Store settings</h1>
 <form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}
+  <input type="hidden" name="section" value="store">
   {% include "stores/_store_fields.html" %}
   <button class="btn btn-brand" type="submit">Save</button>
+</form>
+
+<form method="post" class="card" id="payout">{% csrf_token %}
+  <input type="hidden" name="section" value="payout">
+  <h2>Payout details</h2>
+  <p class="muted">Where we send your earnings. The name must match the one registered on the wallet or account.</p>
+  {% if payout_form.non_field_errors %}<ul class="errorlist">{% for e in payout_form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <div class="form-grid">
+    {% include "partials/field.html" with field=payout_form.payout_method span=1 %}
+    {% include "partials/field.html" with field=payout_form.momo_network %}
+    {% include "partials/field.html" with field=payout_form.bank_name %}
+    {% include "partials/field.html" with field=payout_form.account_name %}
+    {% include "partials/field.html" with field=payout_form.account_number %}
+  </div>
+  <button class="btn btn-brand" type="submit">Save payout details</button>
 </form>
 {% endblock %}

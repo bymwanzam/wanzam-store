@@ -59,7 +59,11 @@ class Product(models.Model):
         "price before discount", max_digits=10, decimal_places=2, null=True, blank=True,
         help_text="Optional. Shown crossed out when higher than the price.",
     )
-    stock = models.PositiveIntegerField(default=0)
+    stock = models.PositiveIntegerField(default=0, help_text="With options, this is the total of the options' stock.")
+    variant_label = models.CharField(
+        "options", max_length=40, blank=True,
+        help_text='What customers choose, e.g. "Size", "Colour" or "Size / Colour". Leave empty if there are no options.',
+    )
     image = models.ImageField(upload_to="products/", blank=True)
     is_active = models.BooleanField("listed", default=True)
     is_featured = models.BooleanField(default=False, help_text="Shown on the home page (set by admins).")
@@ -86,6 +90,32 @@ class Product(models.Model):
     @property
     def in_stock(self):
         return self.stock > 0
+
+    # ---- Options (size, colour...) ------------------------------------------------
+
+    @property
+    def active_variants(self):
+        """Options customers can pick (uses prefetch_related("variants") when present)."""
+        return [v for v in self.variants.all() if v.is_active]
+
+    @property
+    def has_variants(self):
+        """True once the vendor has added options: customers must then pick one (even if all are sold out)."""
+        return bool(self.variants.all())
+
+    @property
+    def price_from(self):
+        """The lowest price when options cost different amounts (for "From ..." on cards), else None."""
+        if self.flash_sale:
+            return None
+        prices = {v.unit_price for v in self.active_variants}
+        return min(prices) if len(prices) > 1 else None
+
+    def sync_stock(self):
+        """With options, the product's stock is the sum of theirs (listings and filters use it)."""
+        if self.variants.exists():
+            self.stock = self.variants.filter(is_active=True).aggregate(s=models.Sum("stock"))["s"] or 0
+            Product.objects.filter(pk=self.pk).update(stock=self.stock)
 
     # ---- Prices: a live flash sale beats the normal price --------------------------
 
@@ -190,6 +220,41 @@ class FlashSale(models.Model):
         return products
 
 
+class ProductVariant(models.Model):
+    """One option of a product, e.g. "Red / XL", with its own stock and (optionally) its own price."""
+
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="variants")
+    name = models.CharField(max_length=60, help_text='e.g. "Small", "Red" or "Red / XL".')
+    price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True,
+                                validators=[MinValueValidator(Decimal("0.01"))],
+                                help_text="Leave empty to use the product's price.")
+    stock = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField("available", default=True)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "pk"]
+        constraints = [models.UniqueConstraint(fields=["product", "name"], name="unique_option_name_per_product")]
+
+    def __str__(self):
+        return f"{self.product.name} - {self.name}"
+
+    @property
+    def unit_price(self):
+        """Price before any flash sale (a running flash sale covers every option of the product)."""
+        return self.price if self.price is not None else self.product.price
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        self.product.sync_stock()
+
+    def delete(self, *args, **kwargs):
+        product = self.product
+        result = super().delete(*args, **kwargs)
+        product.sync_stock()
+        return result
+
+
 class ProductImage(models.Model):
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="gallery")
     image = models.ImageField(upload_to="products/gallery/")
@@ -212,3 +277,16 @@ class Review(models.Model):
 
     def __str__(self):
         return f"{self.rating}★ {self.product} by {self.user}"
+
+
+class WishlistItem(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="wishlist")
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="wishlisted_by")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["user", "product"], name="one_wishlist_entry_per_product")]
+
+    def __str__(self):
+        return f"{self.user} likes {self.product}"

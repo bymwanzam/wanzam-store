@@ -2,7 +2,7 @@ from django.contrib import admin
 
 from django.utils import timezone
 
-from .models import Category, FlashSale, Product, ProductImage, Review
+from .models import Category, FlashSale, Product, ProductImage, ProductVariant, Review, WishlistItem
 
 
 @admin.register(Category)
@@ -19,6 +19,12 @@ class ProductImageInline(admin.TabularInline):
     extra = 0
 
 
+class ProductVariantInline(admin.TabularInline):
+    model = ProductVariant
+    extra = 0
+    fields = ["name", "price", "stock", "is_active", "sort_order"]
+
+
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     list_display = ["name", "store", "category", "price", "stock", "is_active", "is_featured", "created_at"]
@@ -28,7 +34,11 @@ class ProductAdmin(admin.ModelAdmin):
     prepopulated_fields = {"slug": ["name"]}
     autocomplete_fields = ["category"]
     list_select_related = ["store", "category"]
-    inlines = [ProductImageInline]
+    inlines = [ProductVariantInline, ProductImageInline]
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        form.instance.sync_stock()  # with options, stock is their total
     actions = ["unlist"]
 
     @admin.action(description="Unlist selected products")
@@ -71,3 +81,12 @@ class ReviewAdmin(admin.ModelAdmin):
     list_filter = ["rating"]
     search_fields = ["product__name", "user__email", "comment"]
     raw_id_fields = ["product", "user"]
+
+
+@admin.register(WishlistItem)
+class WishlistItemAdmin(admin.ModelAdmin):
+    list_display = ["product", "user", "created_at"]
+    search_fields = ["product__name", "user__email"]
+    list_select_related = ["product", "user"]
+    autocomplete_fields = ["product"]
+    raw_id_fields = ["user"]

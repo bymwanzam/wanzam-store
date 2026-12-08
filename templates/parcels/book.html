@@ -70,7 +70,7 @@
         <div class="pc-section-title"><span class="pc-num">4</span><h2>Payment</h2></div>
         <div class="radio-cards">
           {% for radio in form.payment_method %}
-          <label for="{{ radio.id_for_label }}">{{ radio.tag }} <span><strong>{{ radio.choice_label }}</strong><br><span class="small muted">{% if radio.data.value == "online" %}MTN MoMo, Telecel Cash, AT Money or card, through PaySwitch. Booked as soon as it's paid.{% elif radio.data.value == "cash_sender" %}Pay the rider at pickup, or pay at the hub.{% else %}The receiver pays the rider when the parcel arrives. We'll tell them the amount.{% endif %}</span></span></label>
+          <label for="{{ radio.id_for_label }}">{{ radio.tag }} <span><strong>{{ radio.choice_label }}</strong><br><span class="small muted">{% if radio.data.value == "online" %}MTN MoMo, Telecel Cash, AT Money or card, through PaySwitch. Booked as soon as it's paid.{% elif radio.data.value == "invoice" %}Nothing to pay now. It goes on your business account's invoice for this month.{% elif radio.data.value == "cash_sender" %}Pay the rider at pickup, or pay at the hub.{% else %}The receiver pays the rider when the parcel arrives. We'll tell them the amount.{% endif %}</span></span></label>
           {% endfor %}
         </div>
         {% if form.payment_method.errors %}<ul class="errors">{% for e in form.payment_method.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}

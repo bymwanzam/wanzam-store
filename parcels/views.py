@@ -15,10 +15,10 @@ from orders.models import Order, OrderItem
 from payments import payswitch, services as payment_services
 from payments.payswitch import configured as payswitch_configured
 
-from . import services
-from .forms import AssignForm, BookingForm, QuoteForm, StatusForm, TrackForm
+from . import codes, services, settlements
+from .forms import AssignForm, BookingForm, BusinessApplyForm, QuoteForm, StatusForm, TrackForm
 from .maps import parcel_map
-from .models import Hub, Parcel, Rate
+from .models import BusinessAccount, Hub, Invoice, Parcel, Rate, Rider
 from .pricing import NoRate, quote_from
 
 S = Parcel.Status
@@ -95,7 +95,7 @@ def track(request):
 
 
 def track_number(request, number):
-    parcel = Parcel.objects.filter(tracking_number=number.upper()).first()
+    parcel = Parcel.objects.select_related("rider").filter(tracking_number=number.upper()).first()
     if parcel is None:
         form = TrackForm(initial={"number": number})
         return render(request, "parcels/track.html", {"track_form": form, "not_found": number}, status=404)
@@ -108,6 +108,17 @@ def track_number(request, number):
         "steps": _progress(parcel),
         "is_mine": can_view(request.user, parcel),
     })
+
+
+def _live_json(parcel, precise):
+    data = parcel_map(parcel, [], precise=precise) or {}
+    return JsonResponse({"live": data.get("live"), "status": parcel.status})
+
+
+def track_live(request, number):
+    """The rider's live position for the public tracking map (rounded to about 1 km)."""
+    parcel = get_object_or_404(Parcel.objects.select_related("rider"), tracking_number=number.upper())
+    return _live_json(parcel, precise=can_view(request.user, parcel))
 
 
 def _progress(parcel):
@@ -144,7 +155,8 @@ def book(request):
             return redirect("stores:order_detail", number=order.number)
 
     initial = _booking_initial(request, user, store, order, items)
-    form = BookingForm(request.POST or None, initial=initial, marketplace=order is not None)
+    business = services.business_for(user) if order is None else None
+    form = BookingForm(request.POST or None, initial=initial, marketplace=order is not None, business=business)
     if request.method == "POST" and form.is_valid():
         parcel = form.save(commit=False)
         if order is not None:
@@ -154,6 +166,8 @@ def book(request):
             parcel = services.book(parcel, by=user, order_items=items)
         except NoRate:
             messages.error(request, "Sorry, we don't deliver on that route yet.")
+        except services.BookingError as exc:
+            messages.error(request, str(exc))
         else:
             if parcel.status == S.AWAITING_PAYMENT:
                 return redirect("parcels:pay", number=parcel.tracking_number)
@@ -251,8 +265,10 @@ def label(request, number):
     parcel = get_object_or_404(Parcel.objects.select_related("dropoff_hub"), tracking_number=number)
     if not can_view(request.user, parcel):
         raise Http404
+    track_url = request.build_absolute_uri(parcel.get_tracking_url())
     return render(request, "parcels/label.html", {
-        "parcel": parcel, "track_url": request.build_absolute_uri(parcel.get_tracking_url()),
+        "parcel": parcel, "track_url": track_url,
+        "qr": codes.qr_svg(track_url), "barcode": codes.barcode_svg(parcel.tracking_number),
     })
 
 
@@ -295,11 +311,39 @@ def rider_jobs(request):
     if rider is None:
         raise PermissionDenied
     parcels = rider.parcels.filter(status__in=Parcel.ACTIVE).select_related("dropoff_hub")
-    cash = rider.cash_parcels.filter(paid_at__date=timezone.localdate()).aggregate(total=Sum("total"), n=Count("pk"))
     page = Paginator(parcels, 50).get_page(request.GET.get("page"))
     return render(request, "parcels/manage/list.html", {
-        "page": page, "rider": rider, "desk": False, "cash_today": cash["total"] or 0, "cash_count": cash["n"],
+        "page": page, "rider": rider, "desk": False, "money": settlements.summary(rider),
     })
+
+
+@login_required
+@require_POST
+def rider_location(request):
+    """The rider's phone reports where they are (only while they've switched sharing on)."""
+    rider = active_rider(request.user)
+    if rider is None:
+        raise PermissionDenied
+    try:
+        lat, lng = float(request.POST["lat"]), float(request.POST["lng"])
+    except (KeyError, TypeError, ValueError):
+        return JsonResponse({"ok": False}, status=400)
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        return JsonResponse({"ok": False}, status=400)
+    Rider.objects.filter(pk=rider.pk).update(
+        live_latitude=round(lat, 6), live_longitude=round(lng, 6), live_at=timezone.now()
+    )
+    return JsonResponse({"ok": True})
+
+
+@login_required
+@require_POST
+def rider_location_stop(request):
+    rider = active_rider(request.user)
+    if rider is None:
+        raise PermissionDenied
+    Rider.objects.filter(pk=rider.pk).update(live_latitude=None, live_longitude=None, live_at=None)
+    return JsonResponse({"ok": True})
 
 
 @login_required
@@ -356,4 +400,42 @@ def manage(request, number):
         "status_form": status_form,
         "assign_form": assign_form,
         "next_steps": [(s, Parcel.Status(s).label) for s in next_steps],
+    })
+
+
+
+# ---- Business accounts -------------------------------------------------------------
+
+@login_required
+def business(request):
+    """Apply for a business account, or see it: what's not billed yet and the invoices."""
+    account = request.user.business_accounts.first()
+    if account is None:
+        form = BusinessApplyForm(request.POST or None, initial={
+            "contact_name": request.user.get_full_name(), "email": request.user.email, "phone": request.user.phone,
+        })
+        if request.method == "POST" and form.is_valid():
+            account = form.save()
+            account.members.add(request.user)
+            messages.success(request, "Thanks! We'll review your business account and let you know.")
+            return redirect("parcels:business")
+        return render(request, "parcels/business.html", {"form": form})
+    unbilled = account.unbilled()
+    return render(request, "parcels/business.html", {
+        "account": account,
+        "unbilled_total": unbilled.aggregate(s=Sum("total"))["s"] or 0,
+        "unbilled_count": unbilled.count(),
+        "invoices": account.invoices.all()[:24],
+        "owed": account.owed(),
+    })
+
+
+@login_required
+def invoice(request, number):
+    inv = get_object_or_404(Invoice.objects.select_related("account"), number=number)
+    staff = request.user.is_staff and request.user.has_perm("parcels.view_invoice")
+    if not (staff or inv.account.members.filter(pk=request.user.pk).exists()):
+        raise Http404
+    return render(request, "parcels/invoice.html", {
+        "invoice": inv, "parcels": inv.parcels.order_by("created_at"),
     })

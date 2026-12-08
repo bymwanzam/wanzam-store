@@ -3,12 +3,7 @@ from django import forms
 from core.sms import validate_phone
 from payments.payswitch import configured as payswitch_configured
 
-from .models import Order
-
-GHANA_REGIONS = [
-    "", "Ahafo", "Ashanti", "Bono", "Bono East", "Central", "Eastern", "Greater Accra", "North East",
-    "Northern", "Oti", "Savannah", "Upper East", "Upper West", "Volta", "Western", "Western North",
-]
+from .models import GHANA_REGIONS, Order  # noqa: F401 (GHANA_REGIONS is imported from here by parcels)
 
 
 def payment_choices():
@@ -19,7 +14,8 @@ def payment_choices():
 
 
 class CheckoutForm(forms.ModelForm):
-    region = forms.ChoiceField(choices=[(r, r or "Select region") for r in GHANA_REGIONS], required=False)
+    region = forms.ChoiceField(choices=[(r, r or "Select region") for r in GHANA_REGIONS],
+                               help_text="Delivery fees depend on the region.")
     payment_method = forms.ChoiceField(widget=forms.RadioSelect)
 
     class Meta:

@@ -18,10 +18,12 @@
 <p class="vx-nav-label">Shopping</p>
 <a href="{% url 'accounts:profile' %}"{% if app == "accounts" and u == "profile" %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="grid" %} Overview</a>
 <a href="{% url 'orders:list' %}"{% if app == "orders" %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="list" %} My orders</a>
+<a href="{% url 'catalog:wishlist' %}">{% include "partials/icon.html" with name="heart" %} Wishlist{% if wishlist_ids %} <span class="vx-count">{{ wishlist_ids|length }}</span>{% endif %}</a>
 <a href="{% url 'cart:detail' %}">{% include "partials/icon.html" with name="cart" %} Cart{% if cart_count %} <span class="vx-count">{{ cart_count }}</span>{% endif %}</a>
 <p class="vx-nav-label">Parcels</p>
-<a href="{% url 'parcels:list' %}"{% if app == "parcels" %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="box" %} My parcels</a>
+<a href="{% url 'parcels:list' %}"{% if app == "parcels" and u != "business" and u != "invoice" %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="box" %} My parcels</a>
 <a href="{% url 'parcels:book' %}">{% include "partials/icon.html" with name="plus" %} Send a parcel</a>
+<a href="{% url 'parcels:business' %}"{% if u == "business" or u == "invoice" %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="store" %} Business account</a>
 <a href="{% url 'parcels:track' %}">{% include "partials/icon.html" with name="truck" %} Track a parcel</a>
 <p class="vx-nav-label">Settings</p>
 <a href="{% url 'accounts:password_change' %}"{% if "password" in u %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="shield" %} Password</a>

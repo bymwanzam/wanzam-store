@@ -288,6 +288,8 @@ class Command(BaseCommand):
         flash_made = self.seed_flash_sales()
         banners_made = seed_banners()
         seed_contact_phones()
+        seed_delivery_and_coupons()
+        seed_options()
 
         self.stdout.write(self.style.SUCCESS(
             f"Demo data ready: {len(stores)} stores, {made} new products, {parcels_made} new parcels, "
@@ -362,6 +364,54 @@ class Command(BaseCommand):
                     received_by="Yaw Mahama" if status == S.DELIVERED else "",
                 )
         return len(demos)
+
+
+DELIVERY_RATES = [  # region, fee, free from (None = site default), usual time
+    ("Greater Accra", "15.00", None, "1-2 days"),
+    ("Ashanti", "25.00", None, "2-3 days"),
+    ("Central", "25.00", None, "2-3 days"),
+    ("Eastern", "25.00", None, "2-3 days"),
+    ("Volta", "30.00", None, "2-4 days"),
+    ("Western", "30.00", None, "2-4 days"),
+    ("Northern", "40.00", "800.00", "3-5 days"),
+    ("Upper East", "45.00", "800.00", "4-6 days"),
+    ("Upper West", "45.00", "800.00", "4-6 days"),
+]
+
+
+def seed_options():
+    """Sizes for two fashion products, so the option picker can be tried."""
+    from catalog.models import ProductVariant
+
+    for name, label, options in [
+        ("Kente Accent Shirt", "Size", [("S", None, 6), ("M", None, 8), ("L", None, 7), ("XL", "235.00", 4)]),
+        ("Leather Sandals", "Size", [("40", None, 5), ("41", None, 6), ("42", None, 5), ("43", None, 0)]),
+    ]:
+        product = Product.objects.filter(name=name).first()
+        if not product or product.variants.exists():
+            continue
+        product.variant_label = label
+        product.save(update_fields=["variant_label"])
+        for i, (opt, price, stock) in enumerate(options):
+            ProductVariant.objects.create(product=product, name=opt, stock=stock, sort_order=i,
+                                          price=Decimal(price) if price else None)
+
+
+def seed_delivery_and_coupons():
+    from orders.models import Coupon, DeliveryRate
+
+    for region, fee, free_over, eta in DELIVERY_RATES:
+        DeliveryRate.objects.get_or_create(region=region, defaults={
+            "fee": Decimal(fee), "free_over": Decimal(free_over) if free_over else None, "estimate": eta,
+        })
+    Coupon.objects.get_or_create(code="WELCOME10", defaults={
+        "kind": Coupon.Kind.PERCENT, "value": Decimal("10"), "max_discount": Decimal("50"),
+        "first_order_only": True, "description": "10% off your first order (up to 50 cedis)",
+    })
+    Coupon.objects.get_or_create(code="FREESHIP", defaults={
+        "kind": Coupon.Kind.FREE_DELIVERY, "min_subtotal": Decimal("100"), "max_uses_per_customer": None,
+        "description": "Free delivery on orders over 100 cedis",
+    })
 
 
 HUBS = [  # fictional phone numbers

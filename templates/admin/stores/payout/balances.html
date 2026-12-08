@@ -1,0 +1,28 @@
+{% extends "admin/base_site.html" %}{% load shop %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> › <a href="{% url 'admin:stores_payout_changelist' %}">Payouts</a> › Balances</div>{% endblock %}
+{% block content %}
+<div id="content-main">
+  <p>Money each vendor can be paid now: delivered items at least {{ hold_days }} day{{ hold_days|pluralize }} ago, on paid orders, after commission.
+  Cash orders count once they're marked paid (Orders → "Mark selected orders as paid").</p>
+  <p>Pay the vendor by Mobile Money or bank as usual, then press <strong>Record payout</strong> and enter the reference.</p>
+  {% if rows %}
+  <table style="width:100%">
+    <thead><tr><th>Store</th><th>Pay to</th><th style="text-align:right">Items</th><th style="text-align:right">Owed</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a href="{% url 'admin:stores_store_change' r.store.pk %}">{{ r.store.name }}</a></td>
+        <td>{% if r.store.payout_details %}{{ r.store.payout_details }}{% else %}<em>No payout details yet: ask the vendor to add them in Store settings</em>{% endif %}</td>
+        <td style="text-align:right">{{ r.items }}</td>
+        <td style="text-align:right"><strong>{{ r.amount|money }}</strong></td>
+        <td style="text-align:right">{% if can_pay %}<a class="button" href="{% url 'admin:stores_payout_pay' r.store.pk %}">Record payout</a>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="3"><strong>Total owed</strong></td><td style="text-align:right"><strong>{{ total|money }}</strong></td><td></td></tr></tfoot>
+  </table>
+  {% else %}
+  <p><em>Nobody is owed anything right now.</em></p>
+  {% endif %}
+</div>
+{% endblock %}

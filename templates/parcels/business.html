@@ -1,0 +1,63 @@
+{% extends "accounts/_layout.html" %}{% load static shop %}
+{% block title %}Business account · {{ SITE_NAME }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/parcels.css' %}">{% endblock %}
+{% block account %}
+<section class="vx-hero vx-hero-teal">
+  <div>
+    <p class="vx-eyebrow">{{ SITE_NAME }} Parcels for business</p>
+    <h1>{% if account %}{{ account.name }}{% else %}Open a business account{% endif %}</h1>
+    <p class="vx-hero-sub">{% if account %}{{ account.get_status_display }}{% if account.is_approved %} · parcels you book can go on one monthly invoice{% endif %}.{% else %}Send parcels without paying each time, and get one invoice a month.{% endif %}</p>
+  </div>
+  {% if account.is_approved %}<div class="vx-hero-actions"><a class="vx-btn vx-btn-white" href="{% url 'parcels:book' %}">{% include "partials/icon.html" with name="plus" %} Send a parcel</a></div>{% endif %}
+</section>
+
+{% if not account %}
+<form method="post" class="vx-card">{% csrf_token %}
+  <p class="vx-muted" style="margin-top:0">Tell us about your business. We'll check the details and switch the account on, usually within one working day.</p>
+  <div class="form-grid">
+    {% include "partials/field.html" with field=form.name span=1 %}
+    {% include "partials/field.html" with field=form.contact_name %}
+    {% include "partials/field.html" with field=form.phone %}
+    {% include "partials/field.html" with field=form.email %}
+    {% include "partials/field.html" with field=form.tax_number %}
+    {% include "partials/field.html" with field=form.address span=1 %}
+  </div>
+  <button class="btn btn-brand" type="submit">Apply</button>
+</form>
+{% elif account.status == "pending" %}
+<div class="vx-card"><p style="margin:0">We're reviewing your application. Until it's approved, pay for parcels the usual way.</p></div>
+{% else %}
+<section class="vx-kpis" aria-label="Account figures">
+  <div class="vx-kpi vx-kpi-teal">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="box" %}</span>
+    <span class="vx-kpi-label">Not billed yet</span><span class="vx-kpi-value">{{ unbilled_total|money }}</span>
+    <span class="vx-kpi-foot">{{ unbilled_count }} parcel{{ unbilled_count|pluralize }}, on next month's invoice</span>
+  </div>
+  <div class="vx-kpi vx-kpi-orange">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="shield" %}</span>
+    <span class="vx-kpi-label">Owed in total</span><span class="vx-kpi-value">{{ owed|money }}</span>
+    <span class="vx-kpi-foot">{% if account.credit_limit %}Limit {{ account.credit_limit|money }}{% else %}Including unpaid invoices{% endif %}</span>
+  </div>
+</section>
+{% if account.status == "suspended" %}<div class="vx-alert">{% include "partials/icon.html" with name="shield" %}<span><b>This account is suspended.</b> New parcels can't be billed to it. Please contact us.</span></div>{% endif %}
+<div class="vx-card">
+  <div class="vx-card-head"><h2>Invoices</h2></div>
+  {% if invoices %}
+  <table class="table stack">
+    <thead><tr><th>Invoice</th><th>Month</th><th>Due</th><th>Status</th><th style="text-align:right">Amount</th></tr></thead>
+    <tbody>
+    {% for inv in invoices %}
+      <tr>
+        <td><a href="{{ inv.get_absolute_url }}" style="font-weight:700">{{ inv.number }}</a></td>
+        <td>{{ inv.period_start|date:"F Y" }}</td>
+        <td>{{ inv.due_date|date:"j M Y" }}</td>
+        <td><span class="pill {% if inv.status == 'paid' %}delivered{% elif inv.is_overdue %}cancelled{% else %}pending{% endif %}">{% if inv.is_overdue %}Overdue{% else %}{{ inv.get_status_display }}{% endif %}</span></td>
+        <td style="text-align:right;font-weight:700">{{ inv.amount|money }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="vx-muted">Your first invoice arrives at the start of next month.</p>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

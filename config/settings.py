@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.humanize",
+    "django_q",
     "accounts",
     "stores",
     "catalog",
@@ -208,3 +209,22 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = env_bool("SECURE_COOKIES", True)
     CSRF_COOKIE_SECURE = env_bool("SECURE_COOKIES", True)
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# --- Vendor payouts ---
+# Days after delivery before an item's earnings can be paid out (time for returns and complaints).
+PAYOUT_HOLD_DAYS = int(os.environ.get("PAYOUT_HOLD_DAYS", "3"))
+
+# --- Background tasks (django-q2) ---
+# true: emails and texts are queued and sent by the worker (run `python manage.py qcluster` next to the
+# web server). false: they are sent during the request, as before. Queued tasks are kept in the database.
+BACKGROUND_TASKS = os.environ.get("BACKGROUND_TASKS", "false").strip().lower() == "true"
+Q_CLUSTER = {
+    "name": "wanzam",
+    "orm": "default",       # use the site's database as the queue: no Redis needed
+    "workers": int(os.environ.get("QCLUSTER_WORKERS", "2")),
+    "timeout": 60,          # seconds one task may run
+    "retry": 120,           # re-run a task the worker lost after this many seconds (must exceed timeout)
+    "max_attempts": 3,
+    "save_limit": 500,      # successful tasks kept for the admin
+    "catch_up": False,      # after downtime, run a missed schedule once, not once per missed slot
+}

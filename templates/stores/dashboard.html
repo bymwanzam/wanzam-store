@@ -20,12 +20,12 @@
     <span class="vx-kpi-value">{{ today_sales|money }}</span>
     <span class="vx-kpi-foot">{{ today_orders }} order{{ today_orders|pluralize }}</span>
   </div>
-  <div class="vx-kpi vx-kpi-orange">
+  <a class="vx-kpi vx-kpi-orange" href="{% url 'stores:payouts' %}">
     <span class="vx-kpi-icon">{% include "partials/icon.html" with name="shield" %}</span>
     <span class="vx-kpi-label">Your earnings</span>
     <span class="vx-kpi-value">{{ earned|money }}</span>
-    <span class="vx-kpi-foot">From delivered items, after commission</span>
-  </div>
+    <span class="vx-kpi-foot">{% if available %}{{ available|money }} ready to be paid out{% else %}From delivered items, after commission{% endif %}</span>
+  </a>
   <a class="vx-kpi vx-kpi-teal" href="{% url 'stores:order_list' %}?status=pending">
     <span class="vx-kpi-icon">{% include "partials/icon.html" with name="truck" %}</span>
     <span class="vx-kpi-label">Items to fulfil</span>

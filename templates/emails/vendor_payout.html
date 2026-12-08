@@ -1,0 +1,14 @@
+{% extends "emails/_layout.html" %}{% load shop %}
+{% block body %}
+<h1 style="font-size:22px;margin:0 0 8px">You've been paid {{ payout.amount|money }}</h1>
+<p style="margin:0 0 12px;color:#3d414a">Hi {{ store.name }}, we sent <strong>{{ payout.amount|money }}</strong> by {{ payout.get_method_display }}{% if payout.paid_to %} to {{ payout.paid_to }}{% endif %} on {{ payout.paid_at|date:"j F Y" }}.<br>Reference: <strong>{{ payout.reference }}</strong></p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;margin:0 0 16px">
+  {% for item in items %}
+  <tr>
+    <td style="padding:8px 0;border-bottom:1px solid #ebe5df">{{ item.quantity }} × {{ item.product_name }}<br><span style="color:#6b7079;font-size:12px">Order {{ item.order.number }}</span></td>
+    <td style="padding:8px 0;border-bottom:1px solid #ebe5df;text-align:right;white-space:nowrap">{{ item.vendor_earning|money }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% include "emails/_button.html" with label="See the statement" %}
+{% endblock %}

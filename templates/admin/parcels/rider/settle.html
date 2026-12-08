@@ -1,0 +1,51 @@
+{% extends "admin/base_site.html" %}{% load shop %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> › <a href="{% url 'admin:parcels_rider_changelist' %}">Riders</a> › <a href="{% url 'admin:parcels_rider_money' %}">Cash and pay</a> › {{ rider }}</div>{% endblock %}
+{% block content %}
+<div id="content-main">
+  <h2>Cash held: {{ summary.cash|money }}</h2>
+  {% if cash_parcels %}
+  <table style="width:100%;margin-bottom:1rem">
+    <thead><tr><th>Parcel</th><th>For</th><th>Status</th><th style="text-align:right">Cash</th></tr></thead>
+    <tbody>
+    {% for p in cash_parcels %}
+      <tr><td><a href="{% url 'admin:parcels_parcel_change' p.pk %}">{{ p.tracking_number }}</a></td>
+          <td>{% if p.order_cash %}Order {{ p.order.number }}{% if p.cash_collected > p.order_cash %} + delivery fee{% endif %}{% else %}{{ p.get_payment_method_display }}{% endif %}</td>
+          <td>{{ p.get_status_display }}</td><td style="text-align:right">{{ p.cash_collected|money }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" style="margin-bottom:2rem">{% csrf_token %}
+    <input type="hidden" name="what" value="cash"><input type="hidden" name="expected_amount" value="{{ summary.cash|stringformat:'s' }}">
+    <p><label for="cash-note">Note (optional)</label> <input type="text" name="note" id="cash-note" maxlength="200" class="vTextField"></p>
+    <input type="submit" class="default" value="I've received {{ summary.cash|money }} in cash">
+  </form>
+  {% else %}<p><em>Nothing to hand in.</em></p>{% endif %}
+
+  <h2>Pay owed: {{ summary.pay|money }}</h2>
+  {% if jobs %}
+  <table style="width:100%;margin-bottom:1rem">
+    <thead><tr><th>When</th><th>Parcel</th><th>Job</th><th style="text-align:right">Pay</th></tr></thead>
+    <tbody>
+    {% for j in jobs %}
+      <tr><td>{{ j.created_at|date:"j M, H:i" }}</td><td>{{ j.parcel.tracking_number }}</td><td>{{ j.get_status_display }}</td><td style="text-align:right">{{ j.rider_pay|money }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="what" value="pay"><input type="hidden" name="expected_amount" value="{{ summary.pay|stringformat:'s' }}">
+    <p><label for="pay-method">Paid by</label> <select name="method" id="pay-method">{% for v, l in methods %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></p>
+    <p><label for="pay-ref">Reference</label> <input type="text" name="reference" id="pay-ref" maxlength="80" class="vTextField"> <span class="help">Not needed for cash.</span></p>
+    <p><label for="pay-note">Note (optional)</label> <input type="text" name="note" id="pay-note" maxlength="200" class="vTextField"></p>
+    <input type="submit" class="default" value="I've paid {{ summary.pay|money }}: record payout">
+  </form>
+  {% else %}<p><em>No unpaid jobs.</em></p>{% endif %}
+
+  {% if handins or payouts %}
+  <h2 style="margin-top:2rem">History</h2>
+  <ul>
+    {% for h in handins %}<li>{{ h.created_at|date:"j M Y" }}: handed in {{ h.amount|money }}{% if h.received_by %} to {{ h.received_by }}{% endif %}</li>{% endfor %}
+    {% for p in payouts %}<li>{{ p.paid_at|date:"j M Y" }}: paid {{ p.amount|money }} by {{ p.get_method_display }}{% if p.reference %} ({{ p.reference }}){% endif %}</li>{% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,5 +1,6 @@
 """The points for a parcel's tracking map: where it started, where it's going, where it has been and where it is now."""
 from django.conf import settings
+from django.urls import reverse
 
 from .models import Parcel
 from .places import as_point, locate
@@ -54,8 +55,18 @@ def parcel_map(parcel, events, *, precise=False):
     def point(p, label):
         return {"lat": p[0], "lng": p[1], "label": label} if p else None
 
+    live = None
+    if status == S.OUT_FOR_DELIVERY and parcel.rider_id:
+        spot = parcel.rider.live_point
+        if spot:
+            spot = _round(spot, precise)
+            live = {"lat": spot[0], "lng": spot[1], "at": parcel.rider.live_at.isoformat()}
+
     return {
         "from": point(start, start_label),
+        "live": live,
+        # While out for delivery the map asks for the rider's position every 30 seconds.
+        "live_url": reverse("parcels:track_live", args=[parcel.tracking_number]) if status == S.OUT_FOR_DELIVERY else None,
         "to": point(end, parcel.delivery_city),
         "trail": trail,
         "current": current,

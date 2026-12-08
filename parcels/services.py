@@ -1,9 +1,12 @@
 """Everything that changes a parcel goes through here, so the rules, history and messages stay consistent."""
+from decimal import Decimal
+
 from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
 
 from orders import notifications as order_notifications
-from orders.models import OrderItem
+from orders.models import Order, OrderItem
 
 from . import notifications
 from .models import Parcel, ParcelEvent
@@ -24,11 +27,36 @@ PUBLIC_NOTES = {
 }
 
 
-def _event(parcel, status, *, by=None, note="", location="", public=True, latitude=None, longitude=None):
+def _event(parcel, status, *, by=None, note="", location="", public=True, latitude=None, longitude=None,
+           rider=None):
+    # A rider earns for the pickups and deliveries they record themselves, at their rate today.
+    pay = Decimal("0")
+    if rider is not None and by is not None and rider.user_id == by.pk:
+        pay = {S.PICKED_UP: rider.pay_per_pickup, S.DELIVERED: rider.pay_per_delivery}.get(status, Decimal("0"))
     return ParcelEvent.objects.create(
         parcel=parcel, status=status, note=note or (PUBLIC_NOTES.get(status, "") if public else ""),
         location=location, is_public=public, created_by=by, latitude=latitude, longitude=longitude,
+        rider=rider if pay else None, rider_pay=pay,
     )
+
+
+def order_cash_for(order, items, exclude=None):
+    """Cash the rider should collect for an unpaid cash-on-delivery shop order, for the parcel carrying `items`.
+
+    The items' price, plus the order's delivery fee less any coupon on the first parcel of the order,
+    and never more than the customer still owes (cancelled items and other parcels' cash taken off).
+    """
+    if order is None or order.payment_method != Order.PaymentMethod.COD or order.is_paid:
+        return Decimal("0.00")
+    others = order.parcels.exclude(status__in=[S.CANCELLED, S.RETURNED])
+    if exclude is not None:
+        others = others.exclude(pk=exclude.pk)
+    cancelled = order.items.filter(status=OrderItem.Status.CANCELLED).aggregate(s=Sum("line_total"))["s"] or 0
+    already = others.aggregate(s=Sum("order_cash"))["s"] or 0
+    fees = 0 if others.exists() else order.shipping - order.discount
+    here = sum((i.line_total for i in items if i.status != OrderItem.Status.CANCELLED), Decimal("0.00")) + fees
+    left = order.total - cancelled - already
+    return max(Decimal("0.00"), min(here, left))
 
 
 def price(parcel):
@@ -48,15 +76,38 @@ def price(parcel):
     return q
 
 
+class BookingError(ValueError):
+    pass
+
+
+def business_for(user):
+    """The approved business account this person books on, if any."""
+    if not user.is_authenticated:
+        return None
+    return user.business_accounts.filter(status="approved").first()
+
+
 @transaction.atomic
 def book(parcel, *, by, order_items=()):
     """Save a new parcel (built from the booking form) and tell the people involved."""
     price(parcel)
     parcel.sender = by
+    if parcel.payment_method == Parcel.PaymentMethod.INVOICE:
+        account = business_for(by)
+        if account is None:
+            raise BookingError("Your business account isn't approved, so this can't be billed to it.")
+        account = type(account).objects.select_for_update().get(pk=account.pk)  # one booking at a time per account
+        if account.credit_limit is not None and account.owed() + parcel.total > account.credit_limit:
+            raise BookingError(
+                f"This would take {account.name} over its credit limit of {account.credit_limit}. "
+                "Please pay your open invoices or choose another way to pay."
+            )
+        parcel.business = account
     if parcel.pickup_method == Parcel.PickupMethod.DROPOFF and parcel.dropoff_hub:
         parcel.pickup_address = parcel.dropoff_hub.address
     if parcel.payment_method == Parcel.PaymentMethod.MARKETPLACE:
         parcel.payment_status = Parcel.PaymentStatus.COVERED
+        parcel.order_cash = order_cash_for(parcel.order, order_items)
     if parcel.payment_method == Parcel.PaymentMethod.ONLINE:
         parcel.status = S.AWAITING_PAYMENT
     else:
@@ -117,13 +168,20 @@ def advance(parcel, new_status, *, by, note="", location="", received_by="", pro
         raise ValueError("Say why the delivery failed (e.g. receiver not answering).")
 
     fields = ["status", "updated_at"]
-    parcel.status = new_status
     cash = parcel.cash_to_collect
+    taken = Decimal("0")
     if (cash == "pickup" and new_status == S.PICKED_UP) or (cash == "delivery" and new_status == S.DELIVERED):
         parcel.payment_status = Parcel.PaymentStatus.PAID
         parcel.paid_at = timezone.now()
+        taken += parcel.total
+        fields += ["payment_status", "paid_at"]
+    if new_status == S.DELIVERED and parcel.order_cash:
+        taken += parcel.order_cash  # the shop order's cash, from the receiver
+    if taken:
+        parcel.cash_collected += taken
         parcel.cash_collected_by = rider or parcel.rider
-        fields += ["payment_status", "paid_at", "cash_collected_by"]
+        fields += ["cash_collected", "cash_collected_by"]
+    parcel.status = new_status
     if new_status == S.DELIVERED:
         parcel.received_by = received_by.strip()
         parcel.delivered_at = timezone.now()
@@ -139,8 +197,10 @@ def advance(parcel, new_status, *, by, note="", location="", received_by="", pro
     if latitude is None or longitude is None:
         latitude = longitude = None  # a position needs both
     event = _event(parcel, new_status, by=by, note=public_note, location=location.strip(),
-                   latitude=latitude, longitude=longitude)
+                   latitude=latitude, longitude=longitude, rider=rider)
     _sync_order_items(parcel, new_status)
+    if new_status == S.DELIVERED and parcel.order_cash:
+        _settle_order_cash(parcel.order)
     notifications.status_changed(parcel, event)
     return parcel
 
@@ -172,3 +232,13 @@ def _sync_order_items(parcel, new_status):
             if step in item.allowed_next():
                 item.set_status(step)
                 order_notifications.item_status_changed(item)
+
+
+def _settle_order_cash(order):
+    """Mark a cash-on-delivery order paid once riders have collected everything the customer owes."""
+    if order is None or order.is_paid:
+        return
+    collected = order.parcels.filter(status=S.DELIVERED).aggregate(s=Sum("order_cash"))["s"] or 0
+    cancelled = order.items.filter(status=OrderItem.Status.CANCELLED).aggregate(s=Sum("line_total"))["s"] or 0
+    if collected >= order.total - cancelled:
+        order.mark_paid()

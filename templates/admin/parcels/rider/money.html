@@ -1,0 +1,26 @@
+{% extends "admin/base_site.html" %}{% load shop %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> › <a href="{% url 'admin:parcels_rider_changelist' %}">Riders</a> › Cash and pay</div>{% endblock %}
+{% block content %}
+<div id="content-main">
+  <p><strong>Cash held</strong> is money riders collected (parcel fees and cash-on-delivery shop orders) and haven't handed in yet.
+  <strong>Pay owed</strong> is what they've earned for pickups and deliveries they recorded, at their rate at the time.</p>
+  {% if rows %}
+  <table style="width:100%">
+    <thead><tr><th>Rider</th><th style="text-align:right">Cash held</th><th style="text-align:right">Pay owed</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td>{{ r.rider }}</td>
+        <td style="text-align:right">{{ r.cash|money }} <span class="quiet">({{ r.cash_parcels }} parcel{{ r.cash_parcels|pluralize }})</span></td>
+        <td style="text-align:right">{{ r.pay|money }} <span class="quiet">({{ r.jobs }} job{{ r.jobs|pluralize }})</span></td>
+        <td style="text-align:right"><a class="button" href="{% url 'admin:parcels_rider_settle' r.rider.pk %}">Settle up</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td><strong>Total</strong></td><td style="text-align:right"><strong>{{ total_cash|money }}</strong></td><td style="text-align:right"><strong>{{ total_pay|money }}</strong></td><td></td></tr></tfoot>
+  </table>
+  {% else %}
+  <p><em>No rider is holding cash or owed pay right now.</em></p>
+  {% endif %}
+</div>
+{% endblock %}

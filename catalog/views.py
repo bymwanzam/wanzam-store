@@ -5,12 +5,14 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Avg, Count, F, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_POST
 
 from stores.models import Store
 
 from .forms import ReviewForm
-from .models import Category, FlashSale, Product, Review
+from .models import Category, FlashSale, Product, Review, WishlistItem
 
 SORTS = {
     "new": ("Newest", "-created_at"),
@@ -53,7 +55,7 @@ def _filtered(request, qs):
 
 
 def _listing(request, qs, template_ctx):
-    qs, filters = _filtered(request, qs.select_related("store", "category"))
+    qs, filters = _filtered(request, qs.select_related("store", "category").prefetch_related("variants"))
     page = Paginator(qs, PER_PAGE).get_page(request.GET.get("page"))
     page.object_list = FlashSale.attach(page.object_list)
     params = request.GET.copy()
@@ -89,12 +91,14 @@ def _rating_bars(reviews, total):
 
 
 def product_detail(request, slug):
-    product = get_object_or_404(Product.objects.visible().select_related("store", "category"), slug=slug)
+    product = get_object_or_404(
+        Product.objects.visible().select_related("store", "category").prefetch_related("variants", "gallery"), slug=slug
+    )
     reviews = product.reviews.select_related("user")
     stats = reviews.aggregate(avg=Avg("rating"), n=Count("pk"))
     related = FlashSale.attach(
         Product.objects.visible().filter(category=product.category).exclude(pk=product.pk)
-        .select_related("store")[:4]
+        .select_related("store").prefetch_related("variants")[:4]
     )
     user_review = None
     if request.user.is_authenticated:
@@ -137,3 +141,36 @@ def store_detail(request, slug):
     store = get_object_or_404(Store, slug=slug, status=Store.Status.APPROVED)
     products = Product.objects.visible().filter(store=store)
     return _listing(request, products, {"title": store.name, "store": store, "store_product_count": products.count()})
+
+
+# ---- Wishlist ----------------------------------------------------------------------
+
+def _safe_next(request, fallback):
+    nxt = request.POST.get("next") or request.META.get("HTTP_REFERER")
+    if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return nxt
+    return fallback
+
+
+@login_required
+def wishlist(request):
+    items = request.user.wishlist.select_related("product__store", "product__category").prefetch_related("product__variants")
+    products = FlashSale.attach(i.product for i in items if i.product.is_active and i.product.store.status == Store.Status.APPROVED)
+    return render(request, "catalog/wishlist.html", {"products": products})
+
+
+@require_POST
+def wishlist_toggle(request, product_id):
+    product = get_object_or_404(Product.objects.visible(), pk=product_id)
+    back = _safe_next(request, product.get_absolute_url())
+    if not request.user.is_authenticated:
+        # Can't save it before they sign in: send them to sign in, then back to the page they were on.
+        messages.info(request, "Sign in to save items to your wishlist.")
+        return redirect(f"{reverse('accounts:login')}?{urlencode({'next': back})}")
+    removed, _ = WishlistItem.objects.filter(user=request.user, product=product).delete()
+    if removed:
+        messages.info(request, f"Removed {product.name} from your wishlist.")
+    else:
+        WishlistItem.objects.get_or_create(user=request.user, product=product)
+        messages.success(request, f"Saved {product.name} to your wishlist.")
+    return redirect(back)

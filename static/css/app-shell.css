@@ -574,3 +574,27 @@ a.vx-line-img:hover img { transform: scale(1.06); }
 .vx-logo.has-image { background: #fff; padding: 3px; overflow: hidden; }
 .vx-logo.has-image img { width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
 .auth-foot a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- Coupons and delivery notes in the cart / checkout summary ---------- */
+.vx-note { font-size: .78rem; margin: 0; }
+.vx-discount { color: #16a34a; }
+.vx-coupon label { display: block; font-size: .82rem; font-weight: 650; margin-bottom: 6px; }
+.vx-coupon div { display: flex; gap: 8px; }
+.vx-coupon input { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: .04em; }
+.vx-coupon-applied {
+  display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 12px;
+  background: rgba(22, 163, 74, .08); border: 1px dashed rgba(22, 163, 74, .45);
+}
+.vx-coupon-applied > svg { width: 20px; height: 20px; color: #16a34a; flex: none; margin-top: 2px; }
+.vx-coupon-applied > span { flex: 1; min-width: 0; }
+.vx-coupon-applied form { margin: 0; }
+.vx-coupon-problem { background: rgba(234, 88, 12, .08); border-color: rgba(234, 88, 12, .45); }
+.vx-coupon-problem > svg { color: #ea580c; }
+
+/* ---------- Vendor product form: extra photos and options ---------- */
+.photo-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+.photo-grid label { display: flex; flex-direction: column; gap: 6px; cursor: pointer; font-size: .8rem; }
+.photo-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; border: 1px solid var(--vx-line, #e7e2dc); }
+.photo-grid label:has(input:checked) img { opacity: .4; outline: 2px solid #dc2626; }
+.options-table input[type="text"], .options-table input[type="number"] { width: 100%; min-width: 0; }
+.options-table td { vertical-align: top; }

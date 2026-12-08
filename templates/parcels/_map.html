@@ -7,8 +7,10 @@
     <span><i class="pc-key pc-key-from"></i>{{ map_data.from.label|default:"Pickup" }}</span>
     <span><i class="pc-key pc-key-to"></i>{{ map_data.to.label|default:"Destination" }}</span>
     {% if map_data.current %}<span><i class="pc-key pc-key-now"></i>Parcel</span>{% endif %}
+    {% if map_data.live_url %}<span><i class="pc-key pc-key-live"></i>Rider (live)</span>{% endif %}
   </div>
 </div>
+<p class="pc-map-note pc-live-note" data-live-note aria-live="polite" hidden></p>
 <p class="pc-map-note">
   {% if map_data.current %}<strong>{{ map_data.current.status }}</strong>{% if map_data.current.label %} · {% if map_data.delivered %}at{% else %}near{% endif %} {{ map_data.current.label }}{% endif %}.{% endif %}
   {% if map_data.precise %}Positions come from the rider's phone when they share them, otherwise from the town name.{% else %}Positions are approximate (town level).{% endif %}

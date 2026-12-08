@@ -8,16 +8,18 @@ from payments.payswitch import configured as payswitch_configured
 from orders.forms import GHANA_REGIONS
 from stores.forms import _check_image
 
-from .models import Hub, Parcel, Rider
+from .models import BusinessAccount, Hub, Parcel, Rider
 
 REGION_CHOICES = [(r, r or "Select region") for r in GHANA_REGIONS]
 
 
-def payment_choices():
+def payment_choices(business=None):
     M = Parcel.PaymentMethod
     choices = [(M.CASH_SENDER, M.CASH_SENDER.label), (M.CASH_RECEIVER, M.CASH_RECEIVER.label)]
     if payswitch_configured():
         choices.insert(0, (M.ONLINE, M.ONLINE.label))
+    if business is not None:
+        choices.insert(0, (M.INVOICE, f"Bill {business.name} (monthly invoice)"))
     return choices
 
 
@@ -106,7 +108,7 @@ class BookingForm(forms.ModelForm):
             "declared_value": forms.NumberInput(attrs={"step": "1", "min": "0"}),
         }
 
-    def __init__(self, *args, marketplace=False, **kwargs):
+    def __init__(self, *args, marketplace=False, business=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["dropoff_hub"].queryset = Hub.objects.filter(is_active=True)
         self.fields["dropoff_hub"].empty_label = "Choose a hub"
@@ -120,8 +122,8 @@ class BookingForm(forms.ModelForm):
         if marketplace:
             del self.fields["payment_method"]  # Wanzam orders already include delivery
         else:
-            self.fields["payment_method"].choices = payment_choices()
-            self.fields["payment_method"].initial = payment_choices()[0][0]
+            self.fields["payment_method"].choices = payment_choices(business)
+            self.fields["payment_method"].initial = payment_choices(business)[0][0]
 
     def clean_declared_value(self):
         return self.cleaned_data.get("declared_value") or Decimal("0")
@@ -167,3 +169,14 @@ class StatusForm(forms.Form):
 
     def clean_proof_photo(self):
         return _check_image(self.cleaned_data.get("proof_photo"))
+
+
+class BusinessApplyForm(forms.ModelForm):
+    class Meta:
+        model = BusinessAccount
+        fields = ["name", "contact_name", "email", "phone", "address", "tax_number"]
+        help_texts = {"address": "Shown on your invoices."}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["phone"].validators.append(validate_phone)

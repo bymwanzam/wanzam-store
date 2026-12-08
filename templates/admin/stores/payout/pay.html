@@ -1,0 +1,36 @@
+{% extends "admin/base_site.html" %}{% load shop %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> › <a href="{% url 'admin:stores_payout_changelist' %}">Payouts</a> › <a href="{% url 'admin:stores_payout_balances' %}">Balances</a> › {{ store.name }}</div>{% endblock %}
+{% block content %}
+<div id="content-main">
+  {% if items %}
+  <p>Send <strong>{{ amount|money }}</strong> to {{ store.name }}{% if store.payout_details %} at <strong>{{ store.payout_details }}</strong>{% else %}. <em>They haven't added payout details yet; confirm where to send it before paying.</em>{% endif %}</p>
+  <table style="width:100%;margin-bottom:1.5rem">
+    <thead><tr><th>Order</th><th>Item</th><th>Delivered</th><th style="text-align:right">Sale</th><th style="text-align:right">Commission</th><th style="text-align:right">Vendor gets</th></tr></thead>
+    <tbody>
+    {% for i in items %}
+      <tr><td>{{ i.order.number }}</td><td>{{ i.quantity }} × {{ i.product_name }}</td><td>{{ i.delivered_at|date:"j M Y"|default:"–" }}</td>
+          <td style="text-align:right">{{ i.line_total|money }}</td><td style="text-align:right">{{ i.commission|money }}</td><td style="text-align:right">{{ i.vendor_earning|money }}</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="5"><strong>Total</strong></td><td style="text-align:right"><strong>{{ amount|money }}</strong></td></tr></tfoot>
+  </table>
+
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="expected_amount" value="{{ amount|stringformat:'s' }}">
+    <fieldset class="module aligned">
+      <div class="form-row"><label class="required" for="id_method">Paid by</label>
+        <select name="method" id="id_method">{% for value, label in methods %}<option value="{{ value }}"{% if value == default_method %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="form-row"><label class="required" for="id_reference">Reference</label>
+        <input type="text" name="reference" id="id_reference" maxlength="80" required class="vTextField">
+        <div class="help">Mobile Money transaction ID or bank reference, so the vendor can match it.</div></div>
+      <div class="form-row"><label for="id_note">Note</label>
+        <input type="text" name="note" id="id_note" maxlength="200" class="vTextField">
+        <div class="help">Optional. The vendor sees it.</div></div>
+    </fieldset>
+    <div class="submit-row"><input type="submit" class="default" value="I've sent {{ amount|money }}: record payout"></div>
+  </form>
+  {% else %}
+  <p>{{ store.name }} has nothing to pay out right now.</p>
+  {% endif %}
+</div>
+{% endblock %}

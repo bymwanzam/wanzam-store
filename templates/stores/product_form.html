@@ -3,19 +3,63 @@
 {% block dash %}
 <div class="breadcrumbs"><a href="{% url 'stores:product_list' %}">Products</a> › {% if creating %}New{% else %}{{ product.name }}{% endif %}</div>
 <h1>{% if creating %}Add a product{% else %}Edit product{% endif %}</h1>
-<form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}
-  {% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
-  <div class="form-grid">
-    {% include "partials/field.html" with field=form.name span=1 %}
-    {% include "partials/field.html" with field=form.category %}
-    {% include "partials/field.html" with field=form.stock %}
-    {% include "partials/field.html" with field=form.price %}
-    {% include "partials/field.html" with field=form.compare_at_price %}
-    {% include "partials/field.html" with field=form.short_description span=1 %}
-    {% include "partials/field.html" with field=form.description span=1 %}
-    {% include "partials/field.html" with field=form.image span=1 %}
-    {% include "partials/field.html" with field=form.is_active span=1 %}
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+  <div class="card">
+    {% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+    <div class="form-grid">
+      {% include "partials/field.html" with field=form.name span=1 %}
+      {% include "partials/field.html" with field=form.category %}
+      {% include "partials/field.html" with field=form.stock %}
+      {% include "partials/field.html" with field=form.price %}
+      {% include "partials/field.html" with field=form.compare_at_price %}
+      {% include "partials/field.html" with field=form.short_description span=1 %}
+      {% include "partials/field.html" with field=form.description span=1 %}
+      {% include "partials/field.html" with field=form.is_active span=1 %}
+    </div>
   </div>
+
+  <div class="card">
+    <h2>Photos</h2>
+    <div class="form-grid">
+      {% include "partials/field.html" with field=form.image span=1 %}
+    </div>
+    {% if gallery %}
+    <p class="small muted" style="margin:.8rem 0 .4rem">Extra photos. Tick any you want to remove.</p>
+    <ul class="photo-grid">
+      {% for g in gallery %}
+      <li><label><img src="{{ g.image.url }}" alt="Photo {{ forloop.counter }}"><span><input type="checkbox" name="remove_photo" value="{{ g.pk }}"> Remove</span></label></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <div class="form-grid" style="margin-top:.8rem">
+      {% include "partials/field.html" with field=form.new_photos span=1 %}
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Options <span class="small muted" style="font-weight:500">(optional)</span></h2>
+    <p class="small muted" style="margin-top:0">Sell the same product in different sizes or colours. Each option has its own stock, and can have its own price.
+      With options, customers must choose one, and the product's stock is the total of the options' stock.</p>
+    <div class="form-grid">{% include "partials/field.html" with field=form.variant_label span=1 %}</div>
+    {{ variants.management_form }}
+    {% if variants.non_form_errors %}<ul class="errorlist">{% for e in variants.non_form_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+    <table class="table stack options-table">
+      <thead><tr><th>Option</th><th>Price (optional)</th><th>Stock</th><th>Available</th>{% if not creating %}<th>Remove</th>{% endif %}</tr></thead>
+      <tbody>
+      {% for f in variants %}
+        <tr>
+          <td data-label="Option">{{ f.id }}{{ f.name }}{% for e in f.name.errors %}<div class="errors">{{ e }}</div>{% endfor %}</td>
+          <td data-label="Price">{{ f.price }}{% for e in f.price.errors %}<div class="errors">{{ e }}</div>{% endfor %}</td>
+          <td data-label="Stock">{{ f.stock }}{% for e in f.stock.errors %}<div class="errors">{{ e }}</div>{% endfor %}</td>
+          <td data-label="Available">{{ f.is_active }}</td>
+          {% if not creating %}<td data-label="Remove">{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>{% endif %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="small muted">Need more rows? Save, and three new empty rows appear.</p>
+  </div>
+
   <div style="display:flex;gap:.6rem">
     <button class="btn btn-brand" type="submit">{% if creating %}Add product{% else %}Save changes{% endif %}</button>
     <a class="btn btn-ghost" href="{% url 'stores:product_list' %}">Cancel</a>

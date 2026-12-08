@@ -1,0 +1,10 @@
+{% load shop %}Hi {{ account.contact_name }},
+
+Here is {{ account.name }}'s invoice {{ invoice.number }} for parcels sent from {{ invoice.period_start|date:"j F" }} to {{ invoice.period_end|date:"j F Y" }}.
+
+Amount: {{ invoice.amount|money }}
+Due: {{ invoice.due_date|date:"j F Y" }}
+
+View and print it: {{ url }}
+
+{{ SITE_NAME }} Parcels

@@ -8,7 +8,7 @@ from stores.models import Store
 
 
 def home(request):
-    visible = Product.objects.visible().select_related("store")
+    visible = Product.objects.visible().select_related("store").prefetch_related("variants")
     featured = list(visible.filter(is_featured=True)[:10])
     if len(featured) < 5:
         featured = list(visible[:10])

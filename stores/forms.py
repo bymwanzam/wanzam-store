@@ -1,11 +1,12 @@
 from django import forms
 
-from catalog.models import Category, Product
+from catalog.models import Category, Product, ProductImage, ProductVariant
 from core.sms import validate_phone
 
 from .models import Store
 
 IMAGE_MAX_BYTES = 4 * 1024 * 1024
+MAX_GALLERY = 8  # extra photos per product, besides the main one
 
 
 def _check_image(image):
@@ -32,21 +33,87 @@ class StoreForm(forms.ModelForm):
         return _check_image(self.cleaned_data.get("logo"))
 
 
+class PayoutDetailsForm(forms.ModelForm):
+    """Where the vendor wants to receive their earnings."""
+
+    class Meta:
+        model = Store
+        fields = ["payout_method", "momo_network", "bank_name", "account_name", "account_number"]
+        widgets = {"payout_method": forms.RadioSelect}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["payout_method"].required = True
+        self.fields["payout_method"].choices = Store.PayoutMethod.choices
+        self.fields["account_name"].required = True
+        self.fields["account_number"].required = True
+
+    def clean(self):
+        data = super().clean()
+        method = data.get("payout_method")
+        if method == Store.PayoutMethod.MOMO:
+            if not data.get("momo_network"):
+                self.add_error("momo_network", "Choose your Mobile Money network.")
+            number = data.get("account_number")
+            if number:
+                try:
+                    validate_phone(number)
+                except forms.ValidationError as exc:
+                    self.add_error("account_number", exc)
+            data["bank_name"] = ""
+        elif method == Store.PayoutMethod.BANK:
+            if not data.get("bank_name"):
+                self.add_error("bank_name", "Enter the bank and branch.")
+            data["momo_network"] = ""
+        return data
+
+
+class MultipleImageInput(forms.ClearableFileInput):
+    allow_multiple_selected = True
+
+
+class MultipleImageField(forms.ImageField):
+    """Several photos from one file input (each checked like a normal image upload)."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("widget", MultipleImageInput(attrs={"accept": "image/*"}))
+        kwargs.setdefault("required", False)
+        super().__init__(*args, **kwargs)
+
+    def clean(self, data, initial=None):
+        files = data if isinstance(data, (list, tuple)) else [data] if data else []
+        return [_check_image(super(MultipleImageField, self).clean(f, initial)) for f in files]
+
+
 class ProductForm(forms.ModelForm):
+    new_photos = MultipleImageField(
+        label="Add more photos", help_text=f"Up to {MAX_GALLERY} extra photos, 4 MB each. Hold Ctrl (or Shift) to pick several.",
+    )
+
     class Meta:
         model = Product
         fields = [
             "name", "category", "short_description", "description",
-            "price", "compare_at_price", "stock", "image", "is_active",
+            "price", "compare_at_price", "stock", "variant_label", "image", "is_active",
         ]
         widgets = {"description": forms.Textarea(attrs={"rows": 6})}
+        labels = {"image": "Main photo", "variant_label": "Options customers choose"}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["category"].queryset = Category.objects.select_related("parent")
+        self.fields["variant_label"].widget.attrs["placeholder"] = "e.g. Size, Colour or Size / Colour"
 
     def clean_image(self):
         return _check_image(self.cleaned_data.get("image"))
+
+    def clean_new_photos(self):
+        photos = self.cleaned_data.get("new_photos") or []
+        existing = self.instance.gallery.count() if self.instance.pk else 0
+        removing = len(self.data.getlist("remove_photo")) if hasattr(self.data, "getlist") else 0
+        if existing - removing + len(photos) > MAX_GALLERY:
+            raise forms.ValidationError(f"A product can have up to {MAX_GALLERY} extra photos.")
+        return photos
 
     def clean(self):
         data = super().clean()
@@ -54,3 +121,32 @@ class ProductForm(forms.ModelForm):
         if before is not None and price is not None and before <= price:
             self.add_error("compare_at_price", "Must be higher than the price, or left empty.")
         return data
+
+
+class VariantForm(forms.ModelForm):
+    class Meta:
+        model = ProductVariant
+        fields = ["name", "price", "stock", "is_active"]
+        widgets = {
+            "name": forms.TextInput(attrs={"placeholder": "e.g. Medium"}),
+            "price": forms.NumberInput(attrs={"placeholder": "Same as product", "step": "0.01"}),
+        }
+
+
+class BaseVariantFormSet(forms.BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        names = []
+        for form in self.forms:
+            if not form.cleaned_data or form.cleaned_data.get("DELETE") or not form.cleaned_data.get("name"):
+                continue
+            name = form.cleaned_data["name"].strip().lower()
+            if name in names:
+                raise forms.ValidationError("Two options have the same name.")
+            names.append(name)
+
+
+VariantFormSet = forms.inlineformset_factory(
+    Product, ProductVariant, form=VariantForm, formset=BaseVariantFormSet,
+    extra=3, can_delete=True, max_num=50, validate_max=True,
+)

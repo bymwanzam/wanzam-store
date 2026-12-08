@@ -8,6 +8,7 @@ The sellers will now prepare your items, and we'll email you when they're on the
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px">
   <tr><td style="color:#6b7079;padding:2px 0">Subtotal</td><td style="text-align:right">{{ order.subtotal|money }}</td></tr>
   <tr><td style="color:#6b7079;padding:2px 0">Delivery</td><td style="text-align:right">{% if order.shipping %}{{ order.shipping|money }}{% else %}Free{% endif %}</td></tr>
+  {% if order.discount %}<tr><td style="color:#6b7079;padding:2px 0">Coupon {{ order.coupon_code }}</td><td style="text-align:right">−{{ order.discount|money }}</td></tr>{% endif %}
   <tr><td style="font-weight:800;padding-top:6px">Total</td><td style="text-align:right;font-weight:800;padding-top:6px">{{ order.total|money }}</td></tr>
 </table>
 <p style="margin:16px 0 0;font-size:14px;color:#3d414a"><strong>Delivering to:</strong><br>{{ order.full_name }}, {{ order.address }}, {{ order.city }}{% if order.region %}, {{ order.region }}{% endif %}<br>{{ order.phone }}</p>

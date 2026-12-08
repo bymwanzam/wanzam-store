@@ -320,7 +320,7 @@ class MarketplaceLinkTests(ParcelTestCase):
         super().setUp()
         self.order = Order.objects.create(
             user=self.sender, full_name="Ama Mensah", email="ama@x.com", phone="0240000001", address="1 Main St",
-            city="Kumasi", region="Ashanti", subtotal=Decimal("250"), total=Decimal("270"),
+            city="Kumasi", region="Ashanti", subtotal=Decimal("250"), shipping=Decimal("20"), total=Decimal("270"),
         )
         self.item = OrderItem.objects.create(order=self.order, product=self.product, store=self.store, product_name="Phone",
                                              unit_price=Decimal("100"), quantity=2, line_total=Decimal("200"))
@@ -366,7 +366,11 @@ class MarketplaceLinkTests(ParcelTestCase):
         parcel = self.advance(parcel, S.DELIVERED, received_by="Ama")
         self.item.refresh_from_db()
         self.assertEqual(self.item.status, OrderItem.Status.DELIVERED)
-        self.assertIsNone(parcel.cash_collected_by)  # nothing to collect
+        # Unpaid cash-on-delivery order: the rider collected this vendor's items plus the order's delivery fee.
+        self.assertEqual((parcel.order_cash, parcel.cash_collected), (Decimal("220"), Decimal("220")))
+        self.assertIsNotNone(parcel.cash_collected_by)
+        self.order.refresh_from_db()
+        self.assertFalse(self.order.is_paid)  # the other vendor's 50 is still to come
 
         self.client.force_login(self.sender)
         self.assertContains(self.client.get(self.order.get_absolute_url()), parcel.tracking_number)

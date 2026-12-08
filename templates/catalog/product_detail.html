@@ -38,7 +38,7 @@
         </div>
         {% endif %}{% endwith %}
 
-        <div class="price"><span class="now">{{ product.current_price|money }}</span>{% if product.on_sale %}<span class="was">{{ product.was_price|money }}</span><span class="sx-save">Save {{ product.discount_percent }}%</span>{% endif %}</div>
+        <div class="price"><span class="now" data-price>{% if product.price_from %}<small>From</small> {{ product.price_from|money }}{% else %}{{ product.current_price|money }}{% endif %}</span>{% if product.on_sale %}<span class="was">{{ product.was_price|money }}</span><span class="sx-save">Save {{ product.discount_percent }}%</span>{% endif %}</div>
         {% with sale=product.flash_sale %}{% if sale %}
         <div class="flash-progress sx-flash-progress"><span style="width:{{ sale.percent_sold }}%"></span></div>
         <p class="small muted" style="margin:.35rem 0 0">{{ sale.sold }} sold · only {{ sale.remaining }} left at this price</p>
@@ -46,12 +46,25 @@
 
         {% if product.short_description %}<p class="prose sx-lead">{{ product.short_description }}</p>{% endif %}
 
-        {% if product.stock == 0 %}<p class="stock out"><span></span>Sold out</p>
+        {% if product.stock == 0 %}<p class="stock out" data-stock-line><span></span>Sold out</p>
+        {% elif product.has_variants %}<p class="stock in" data-stock-line><span></span>Choose {{ product.variant_label|default:"an option"|lower }} to see what's in stock</p>
         {% elif product.stock <= 5 %}<p class="stock low"><span></span>Only {{ product.stock }} left, order soon</p>
         {% else %}<p class="stock in"><span></span>In stock</p>{% endif %}
 
         {% if product.in_stock %}
-        <form method="post" action="{% url 'cart:add' product.pk %}" class="buy-row">{% csrf_token %}
+        <form method="post" action="{% url 'cart:add' product.pk %}" class="buy-row" data-buy>{% csrf_token %}
+          {% if product.has_variants %}
+          <fieldset class="sx-options">
+            <legend>{{ product.variant_label|default:"Option" }}</legend>
+            {% for v in product.active_variants %}
+            <label class="sx-opt">
+              <input type="radio" name="variant" value="{{ v.pk }}" required data-stock="{{ v.stock }}"
+                     data-price="{% if product.flash_sale %}{{ product.current_price|money }}{% else %}{{ v.unit_price|money }}{% endif %}"{% if not v.stock %} disabled{% endif %}>
+              <span>{{ v.name }}{% if not v.stock %} <small>sold out</small>{% endif %}</span>
+            </label>
+            {% endfor %}
+          </fieldset>
+          {% endif %}
           <div class="qty">
             <button type="button" aria-label="Fewer" onclick="this.nextElementSibling.stepDown()">−</button>
             <input type="number" name="quantity" value="1" min="1" max="{{ product.stock }}" aria-label="Quantity">
@@ -63,6 +76,14 @@
         {% else %}
         <a class="btn btn-ghost btn-block" href="{{ product.category.get_absolute_url }}">See similar products</a>
         {% endif %}
+        <form method="post" action="{% url 'catalog:wishlist_toggle' product.pk %}" class="sx-wish-row">{% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          {% if product.pk in wishlist_ids %}
+          <button class="sx-wish on" type="submit" aria-pressed="true">{% include "partials/icon.html" with name="heart" %} Saved to your wishlist</button>
+          {% else %}
+          <button class="sx-wish" type="submit" aria-pressed="false">{% include "partials/icon.html" with name="heart" %} Save to wishlist</button>
+          {% endif %}
+        </form>
 
         <ul class="sx-assure">
           <li><span class="perk-icon" style="--k:#ec407a">{% include "partials/icon.html" with name="truck" %}</span><div><strong>Delivery across Ghana</strong><span>Free over {{ FREE_SHIPPING_OVER|money }}</span></div></li>
@@ -144,6 +165,25 @@
 
 {% block scripts %}
 <script>
+  // Options: show the chosen option's price and stock, and limit the quantity to it.
+  (function () {
+    var form = document.querySelector("[data-buy]");
+    if (!form) return;
+    var qty = form.querySelector('input[name="quantity"]');
+    var price = document.querySelector("[data-price]");
+    var line = document.querySelector("[data-stock-line]");
+    form.querySelectorAll('input[name="variant"]').forEach(function (radio) {
+      radio.addEventListener("change", function () {
+        var stock = parseInt(radio.dataset.stock, 10);
+        price.textContent = radio.dataset.price;
+        qty.max = stock;
+        if (parseInt(qty.value, 10) > stock) qty.value = stock;
+        line.className = "stock " + (stock <= 5 ? "low" : "in");
+        line.innerHTML = "<span></span>" + (stock <= 5 ? "Only " + stock + " left, order soon" : "In stock");
+      });
+    });
+  })();
+
   // Gallery: click a thumbnail to show it large.
   document.querySelectorAll(".sx-gallery .thumbs button").forEach(function (button) {
     button.addEventListener("click", function () {

@@ -14,11 +14,11 @@ import logging
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
-from django.db import transaction
 from django.template.loader import render_to_string
 
 from core import sms
 from core.models import SiteSettings
+from core.tasks import run_later
 
 from .models import Parcel
 
@@ -60,7 +60,8 @@ def _sender_email(parcel):
 
 
 def _later(fn, parcel_id, *args):
-    transaction.on_commit(lambda: fn(parcel_id, *args))
+    """Send after the transaction commits (in the background worker when BACKGROUND_TASKS is on)."""
+    run_later(f"{fn.__module__}.{fn.__name__}", parcel_id, *args)
 
 
 def _load(parcel_id):
@@ -98,7 +99,7 @@ def _send_update(parcel_id, status, note):
         if p.rider:
             rider = f" Rider: {p.rider.user.first_name or p.rider.user}"
             rider += f", {p.rider.user.phone}." if p.rider.user.phone else "."
-        cash = f" Please have {_amount(p.total)} ready." if p.cash_to_collect == "delivery" else ""
+        cash = f" Please have {_amount(p.cash_at_delivery)} ready." if p.cash_at_delivery else ""
         _text(p.receiver_phone, f"Your parcel {tn} from {p.sender_name} is out for delivery today.{rider}{cash}")
     elif status == S.FAILED_ATTEMPT:
         _text(p.receiver_phone, f"We couldn't deliver parcel {tn}: {sms.shorten(note, 60)}. We'll try again. Track: {url}")

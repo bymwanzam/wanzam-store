@@ -2,6 +2,8 @@ import secrets
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.db.models import F
 from django.urls import reverse
@@ -12,6 +14,13 @@ CENT = Decimal("0.01")
 
 def money(value):
     return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+GHANA_REGIONS = [
+    "", "Ahafo", "Ashanti", "Bono", "Bono East", "Central", "Eastern", "Greater Accra", "North East",
+    "Northern", "Oti", "Savannah", "Upper East", "Upper West", "Volta", "Western", "Western North",
+]
+REGION_CHOICES = [(r, r) for r in GHANA_REGIONS if r]
 
 
 def new_order_number():
@@ -47,6 +56,10 @@ class Order(models.Model):
     notes = models.TextField(blank=True)
     subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     shipping = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    coupon = models.ForeignKey("Coupon", null=True, blank=True, on_delete=models.SET_NULL, related_name="orders")
+    coupon_code = models.CharField(max_length=30, blank=True, help_text="As typed at checkout, kept if the coupon is deleted.")
+    discount = models.DecimalField(max_digits=12, decimal_places=2, default=0,
+                                   help_text="Taken off by the coupon (items and/or delivery). Paid by the marketplace.")
     total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     payment_method = models.CharField(max_length=12, choices=PaymentMethod.choices, default=PaymentMethod.COD)
     payment_status = models.CharField(max_length=12, choices=PaymentStatus.choices, default=PaymentStatus.UNPAID)
@@ -89,15 +102,20 @@ class Order(models.Model):
         self.save(update_fields=["payment_status", "paid_at", "updated_at"])
         return True
 
+    @property
+    def has_paid_out_items(self):
+        return self.items.filter(payout__isnull=False).exists()
+
     @transaction.atomic
     def cancel(self):
         """Cancel the whole order and put the stock back."""
         if self.status == self.Status.CANCELLED:
             return
-        for item in self.items.select_related("product"):
-            if item.status != OrderItem.Status.CANCELLED and item.product_id:
-                type(item.product).objects.filter(pk=item.product_id).update(stock=F("stock") + item.quantity)
+        if self.has_paid_out_items:
+            raise ValueError(f"Order {self.number} has items the vendor was already paid for; refund it by hand.")
+        for item in self.items.select_related("product", "variant"):
             if item.status != OrderItem.Status.CANCELLED:
+                item.restock()
                 item.release_flash_units()
             item.status = OrderItem.Status.CANCELLED
             item.save(update_fields=["status"])
@@ -144,9 +162,21 @@ class OrderItem(models.Model):
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     flash_sale = models.ForeignKey("catalog.FlashSale", null=True, blank=True, on_delete=models.SET_NULL,
                                    related_name="order_items", help_text="Bought at this flash sale's price.")
+    variant = models.ForeignKey("catalog.ProductVariant", null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name="order_items")
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    payout = models.ForeignKey("stores.Payout", null=True, blank=True, on_delete=models.PROTECT,
+                               related_name="items", help_text="The payout that paid the vendor for this item.")
 
     def __str__(self):
         return f"{self.quantity} × {self.product_name}"
+
+    def restock(self):
+        """Put this item's units back on the shelf (product total and the option bought)."""
+        if self.product_id:
+            type(self.product).objects.filter(pk=self.product_id).update(stock=F("stock") + self.quantity)
+        if self.variant_id:
+            type(self.variant).objects.filter(pk=self.variant_id).update(stock=F("stock") + self.quantity)
 
     def release_flash_units(self):
         """Give cancelled units back to the flash sale so someone else can buy them at that price."""
@@ -175,10 +205,194 @@ class OrderItem(models.Model):
     def set_status(self, new_status):
         if new_status not in self.allowed_next():
             raise ValueError(f"Cannot move from {self.status} to {new_status}.")
-        if new_status == self.Status.CANCELLED and self.product_id:
-            type(self.product).objects.filter(pk=self.product_id).update(stock=F("stock") + self.quantity)
         if new_status == self.Status.CANCELLED:
+            self.restock()
             self.release_flash_units()
         self.status = new_status
-        self.save(update_fields=["status"])
+        fields = ["status"]
+        if new_status == self.Status.DELIVERED:
+            self.delivered_at = timezone.now()
+            fields.append("delivered_at")
+        self.save(update_fields=fields)
         self.order.refresh_status()
+
+
+# ---- Delivery fees by region ---------------------------------------------------------
+
+class DeliveryRate(models.Model):
+    """Delivery fee for one region. Regions without a rate use SHIPPING_FLAT_FEE / FREE_SHIPPING_OVER."""
+
+    region = models.CharField(max_length=80, unique=True, choices=REGION_CHOICES)
+    fee = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0"))])
+    free_over = models.DecimalField(
+        "free delivery from", max_digits=12, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0"))],
+        help_text="Orders of at least this much (before delivery) are delivered free. Empty = the site default.",
+    )
+    estimate = models.CharField("delivery time", max_length=60, blank=True, help_text='Shown at checkout, e.g. "1-2 days".')
+
+    class Meta:
+        ordering = ["region"]
+
+    def __str__(self):
+        return f"{self.region}: {self.fee}"
+
+    @staticmethod
+    def default_fee():
+        return Decimal(settings.SHIPPING_FLAT_FEE)
+
+    @staticmethod
+    def default_free_over():
+        return Decimal(settings.FREE_SHIPPING_OVER)
+
+    @classmethod
+    def table(cls):
+        """{region: (fee, free_over, estimate)} for every region, including those using the defaults."""
+        rates = {r.region: r for r in cls.objects.all()}
+        out = {}
+        for region, _ in REGION_CHOICES:
+            r = rates.get(region)
+            if r:
+                out[region] = (r.fee, r.free_over if r.free_over is not None else cls.default_free_over(), r.estimate)
+            else:
+                out[region] = (cls.default_fee(), cls.default_free_over(), "")
+        return out
+
+    @classmethod
+    def shipping_for(cls, subtotal, region=None):
+        """Delivery fee for an order of `subtotal` to `region` (unknown region: the default fee)."""
+        if subtotal <= 0:
+            return Decimal("0.00")
+        rate = cls.objects.filter(region=region).first() if region else None
+        fee = rate.fee if rate else cls.default_fee()
+        free_over = rate.free_over if rate and rate.free_over is not None else cls.default_free_over()
+        return Decimal("0.00") if subtotal >= free_over else money(fee)
+
+
+# ---- Coupons -----------------------------------------------------------------------
+
+class CouponError(Exception):
+    MIN_SPEND = "min_spend"  # the only reason that goes away by itself (when more is added to the cart)
+
+    def __init__(self, message, reason=""):
+        super().__init__(message)
+        self.reason = reason
+
+
+class CouponQuerySet(models.QuerySet):
+    def by_code(self, code):
+        return self.filter(code=Coupon.clean_code(code)).first() if code else None
+
+
+class Coupon(models.Model):
+    """A discount code. The marketplace pays for the discount: vendors still earn their full share."""
+
+    class Kind(models.TextChoices):
+        PERCENT = "percent", "Percent off items"
+        AMOUNT = "amount", "Amount off items"
+        FREE_DELIVERY = "free_delivery", "Free delivery"
+
+    code = models.CharField(max_length=30, unique=True, help_text="Letters and numbers, e.g. WELCOME10. Not case-sensitive.")
+    description = models.CharField(max_length=120, blank=True, help_text='Shown to the customer, e.g. "10% off your first order".')
+    kind = models.CharField(max_length=15, choices=Kind.choices, default=Kind.PERCENT)
+    value = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0, validators=[MinValueValidator(Decimal("0"))],
+        help_text="Percent (e.g. 10) or amount in cedis (e.g. 25). Not used for free delivery.",
+    )
+    max_discount = models.DecimalField(
+        "largest discount", max_digits=10, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.01"))], help_text="Optional cap for percent coupons.",
+    )
+    min_subtotal = models.DecimalField(
+        "minimum spend", max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(Decimal("0"))],
+        help_text="Items total (before delivery) needed to use it.",
+    )
+    starts_at = models.DateTimeField("valid from", default=timezone.now)
+    ends_at = models.DateTimeField("valid until", null=True, blank=True, help_text="Empty = no end date.")
+    max_uses = models.PositiveIntegerField("total uses", null=True, blank=True, help_text="Empty = unlimited.")
+    max_uses_per_customer = models.PositiveIntegerField(
+        "uses per customer", null=True, blank=True, default=1, validators=[MinValueValidator(1)],
+        help_text="Empty = unlimited.",
+    )
+    first_order_only = models.BooleanField(default=False, help_text="Only for customers who have never ordered.")
+    is_active = models.BooleanField("switched on", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = CouponQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.code
+
+    @staticmethod
+    def clean_code(code):
+        return "".join((code or "").split()).upper()
+
+    def save(self, *args, **kwargs):
+        self.code = self.clean_code(self.code)
+        super().save(*args, **kwargs)
+
+    def clean(self):
+        self.code = self.clean_code(self.code)
+        if self.kind == self.Kind.PERCENT and not (Decimal("0") < self.value <= Decimal("100")):
+            raise ValidationError({"value": "Enter a percent between 1 and 100."})
+        if self.kind == self.Kind.AMOUNT and self.value <= 0:
+            raise ValidationError({"value": "Enter the amount to take off."})
+        if self.ends_at and self.starts_at and self.ends_at <= self.starts_at:
+            raise ValidationError({"ends_at": "Must be after the start."})
+        if self.code and Coupon.objects.filter(code=self.code).exclude(pk=self.pk).exists():
+            raise ValidationError({"code": "A coupon with this code already exists."})
+
+    def summary(self):
+        if self.description:
+            return self.description
+        if self.kind == self.Kind.PERCENT:
+            return f"{self.value.normalize():f}% off items"
+        if self.kind == self.Kind.AMOUNT:
+            return f"{settings.CURRENCY_SYMBOL} {self.value:,.2f} off items"
+        return "Free delivery"
+
+    def live_orders(self):
+        return self.orders.exclude(status=Order.Status.CANCELLED)
+
+    @property
+    def times_used(self):
+        return self.live_orders().count()
+
+    def check_usable(self, subtotal, user=None, now=None):
+        """Raise CouponError with a customer-friendly reason if this coupon can't be used on this order.
+
+        The per-customer and first-order checks only run when `user` is known (at checkout).
+        """
+        now = now or timezone.now()
+        if not self.is_active or self.starts_at > now:
+            raise CouponError(f"The code {self.code} isn't valid.")
+        if self.ends_at and self.ends_at <= now:
+            raise CouponError(f"The code {self.code} has expired.")
+        if self.max_uses is not None and self.times_used >= self.max_uses:
+            raise CouponError(f"The code {self.code} has been fully used.")
+        if subtotal < self.min_subtotal:
+            raise CouponError(
+                f"Spend at least {settings.CURRENCY_SYMBOL} {self.min_subtotal:,.2f} on items to use {self.code}.",
+                reason=CouponError.MIN_SPEND,
+            )
+        if user is not None and user.is_authenticated:
+            if self.first_order_only and user.orders.exclude(status=Order.Status.CANCELLED).exists():
+                raise CouponError(f"The code {self.code} is for first orders only.")
+            if self.max_uses_per_customer is not None and \
+                    self.live_orders().filter(user=user).count() >= self.max_uses_per_customer:
+                raise CouponError(f"You've already used the code {self.code}.")
+
+    def discount_for(self, subtotal, shipping):
+        """Money taken off: never more than the items (or the delivery fee, for free delivery)."""
+        if self.kind == self.Kind.FREE_DELIVERY:
+            return money(shipping)
+        if self.kind == self.Kind.PERCENT:
+            amount = money(subtotal * self.value / 100)
+            if self.max_discount is not None:
+                amount = min(amount, self.max_discount)
+        else:
+            amount = self.value
+        return money(min(amount, subtotal))

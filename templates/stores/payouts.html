@@ -1,0 +1,61 @@
+{% extends "stores/_layout.html" %}{% load shop %}
+{% block dash_title %}Payouts{% endblock %}
+{% block dash %}
+<h1>Payouts</h1>
+<p class="muted" style="margin-top:-.4rem">Your earnings are sales minus {{ SITE_NAME }}'s commission. They're paid out once an item is delivered, the order is paid, and {{ b.hold_days }} day{{ b.hold_days|pluralize }} have passed for returns.</p>
+
+{% if not store.payout_details %}
+<section class="vx-alerts" aria-label="Needs attention">
+  <a class="vx-alert" href="{% url 'stores:settings' %}#payout">{% include "partials/icon.html" with name="shield" %}<span><b>Add your payout details</b> so we know where to send your money.</span><span class="vx-arrow">→</span></a>
+</section>
+{% endif %}
+
+<section class="vx-kpis" aria-label="Your money">
+  <div class="vx-kpi vx-kpi-teal">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="shield" %}</span>
+    <span class="vx-kpi-label">Ready to pay out</span>
+    <span class="vx-kpi-value">{{ b.available|money }}</span>
+    <span class="vx-kpi-foot">{% if store.payout_details %}To {{ store.payout_details }}{% else %}Add payout details first{% endif %}</span>
+  </div>
+  <div class="vx-kpi vx-kpi-orange">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="return" %}</span>
+    <span class="vx-kpi-label">On hold</span>
+    <span class="vx-kpi-value">{{ b.on_hold|money }}</span>
+    <span class="vx-kpi-foot">Delivered in the last {{ b.hold_days }} day{{ b.hold_days|pluralize }}{% if b.awaiting_payment %} · {{ b.awaiting_payment|money }} waiting for the customer's payment{% endif %}</span>
+  </div>
+  <div class="vx-kpi vx-kpi-pink">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="truck" %}</span>
+    <span class="vx-kpi-label">On the way</span>
+    <span class="vx-kpi-value">{{ b.on_the_way|money }}</span>
+    <span class="vx-kpi-foot">Items not delivered yet</span>
+  </div>
+  <div class="vx-kpi vx-kpi-violet">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="list" %}</span>
+    <span class="vx-kpi-label">Paid out so far</span>
+    <span class="vx-kpi-value">{{ b.paid_out|money }}</span>
+    <span class="vx-kpi-foot">{{ page.paginator.count }} payout{{ page.paginator.count|pluralize }}</span>
+  </div>
+</section>
+
+<div class="card">
+  <h2>Payout history</h2>
+  {% if page.object_list %}
+  <table class="table stack">
+    <thead><tr><th>Date</th><th>Method</th><th>Reference</th><th style="text-align:right">Amount</th></tr></thead>
+    <tbody>
+    {% for p in page.object_list %}
+      <tr>
+        <td><a href="{{ p.get_absolute_url }}" style="font-weight:700;color:var(--teal-dark)">{{ p.paid_at|date:"j M Y" }}</a></td>
+        <td>{{ p.get_method_display }}{% if p.paid_to %}<br><span class="small muted">{{ p.paid_to }}</span>{% endif %}</td>
+        <td>{{ p.reference }}</td>
+        <td style="text-align:right;font-weight:700">{{ p.amount|money }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% include "partials/pagination.html" %}
+  {% else %}
+  <div class="empty">{% include "partials/icon.html" with name="shield" %}<h3>No payouts yet</h3><p class="muted">Your first payout will show here.</p></div>
+  {% endif %}
+</div>
+{% endblock %}

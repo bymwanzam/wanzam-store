@@ -10,6 +10,7 @@ All code and design in this repository are original.
 - Browse by category, search, filter (price, in stock, on sale) and sort
 - Product pages with reviews and star ratings
 - Session cart, checkout with delivery details (Ghana regions)
+- Coupon codes, delivery fees by region, and a wishlist (heart on every product)
 - Pay by **cash on delivery** or online through **PaySwitch** (MTN MoMo, Telecel Cash, AT Money, cards)
 - Account page, order history, order tracking per item, cancel while pending
 - Forgotten password reset by email (one-time link, expires in 3 days) and password change
@@ -17,7 +18,9 @@ All code and design in this repository are original.
 **Vendors**
 - Apply to open a store → admin approves
 - Dashboard: earnings after commission, items to fulfil, low-stock alerts
-- Add / edit / unlist products with images, sale prices and stock
+- Payouts page: money ready to pay out, on hold and on the way, payout history with a statement per payout
+- Add / edit / unlist products with a main photo and up to 8 more, sale prices and stock
+- Options such as size or colour, each with its own stock and (optionally) its own price
 - See only their own items in each order; move items Pending → Processing → Shipped → Delivered (or cancel, which restocks)
 
 **Admins** (`/admin/`)
@@ -25,6 +28,7 @@ All code and design in this repository are original.
 - Feature or unlist products, manage categories
 - Orders with all items, mark cash orders as paid, cancel and restock
 - Payment log for every PaySwitch attempt
+- Vendor balances and payouts: see who is owed what, record each payout with its reference
 
 **Built-in safety**
 - Stock is locked while an order is placed, so the last unit can't be sold twice
@@ -106,6 +110,47 @@ If an image already has its own text on it, untick "show text": the whole banner
 - Without JavaScript, the first banner shows.
 - With no banners, the original hero is shown.
 
+## Product options and photos
+
+On the product form vendors can add **options** (e.g. Size: S, M, L), each with its own stock and, if it costs
+more or less, its own price.
+
+- Customers must pick an option on the product page (sold-out options are shown crossed out). Product cards
+  say "Choose size" instead of "Add to cart", and show "From ..." when options have different prices.
+- The product's stock is the total of its available options, so listings, filters and stock badges keep working.
+- Each option is a separate cart line ("Tee - M") and order item, its stock is locked at checkout like any product,
+  and cancelling puts the units back on that option.
+- A flash sale covers every option of the product at the sale price, and the options share its units.
+- If a vendor removes or switches off an option that's in someone's cart, it drops out with a note.
+
+**Photos:** a main photo plus up to 8 more, uploaded several at once; tick "Remove" to delete one. Each is limited to 4 MB.
+
+## Coupons
+
+Admin > Orders > Coupons. Customers type the code in the cart.
+
+- **Kinds:** percent off items (with an optional "largest discount" cap), an amount off items, or free delivery.
+- **Rules:** minimum spend, valid from / until, total uses, uses per customer (default 1), first order only.
+- **Who pays:** the marketplace. Vendors' earnings and commission are worked out on the full item price, as before.
+- **Checks:** the code is checked in the cart, again on the checkout page, and a last time when the order is placed
+  (with the coupon locked, so a limited code can't be used more times than allowed). If it stopped working in between,
+  the order is not placed and the customer is sent back to the cart: nobody pays more than the total they saw.
+- A code that needs a bigger cart is kept and applies by itself once the minimum is reached.
+- Cancelled orders give their use back. The order, its emails and the admin show the code and the discount.
+
+## Delivery fees by region
+
+Admin > Orders > Delivery rates: one row per region with the fee, an optional "free delivery from" amount
+and the usual delivery time (shown at checkout). Regions without a row use `SHIPPING_FLAT_FEE` and
+`FREE_SHIPPING_OVER`. The region is required at checkout and the fee and total update as soon as it is chosen.
+The cart shows the fee for the customer's last delivery region (or the default) as an estimate.
+
+## Wishlist
+
+A heart on every product card and product page saves it to the customer's wishlist (`/wishlist/`, also in
+the header and the account menu). Visitors who aren't signed in are asked to sign in first. Products that
+are unlisted or whose store is suspended disappear from wishlists until they are back.
+
 ## Flash sales
 
 Admin > Catalog > Flash sales: choose a product, a sale price (must be below its normal price), start and end times, and how many units are offered at that price. While a sale is running and has units left:
@@ -126,8 +171,8 @@ Anyone with an account can send a parcel anywhere in Ghana at `/parcels/`, wheth
 - **Tracking:** public page at `/parcels/track/<number>/` with a progress bar and history. It shows towns and the receiver's first name only, no phones or addresses. Tracking numbers look like `WP7K3MZQ2A` (no 0/O or 1/I, so they're easy to read out on the phone).
 - **Texts and emails** to the sender and receiver at booking, collection, out for delivery (with the rider's number and any cash to have ready), failed attempt, delivery, return and cancellation.
 - **Dispatch desk** (`/parcels/dispatch/`) for staff: counts, filters and search; assign riders; move parcels along. **Riders** (`/parcels/rider/`) see only their own jobs and record delivery with the receiver's name and an optional photo. Steps can't be skipped or undone.
-- **Printable 10x15 cm label** with the tracking number and any cash to collect.
-- **Shop link:** on a vendor's order page, **Ship with Wanzam Parcels** books a pickup for that vendor's accepted items, prefilled from the order. Delivery is covered by the order, so the vendor pays nothing. When the rider collects it, the items become *Shipped*; when it's delivered, *Delivered*. The customer gets the normal order texts and sees the tracking number on their order.
+- **Printable 10x15 cm label** with the tracking number, a QR code (opens the tracking page) and a Code 128 barcode for scanners, and any cash to collect.
+- **Shop link:** on a vendor's order page, **Ship with Wanzam Parcels** books a pickup for that vendor's accepted items, prefilled from the order. Delivery is covered by the order, so the vendor pays nothing. If the customer chose cash on delivery, the rider collects the order amount for those items (shown on the label and the rider page) and the order is marked paid once all its cash is in. When the rider collects it, the items become *Shipped*; when it's delivered, *Delivered*. The customer gets the normal order texts and sees the tracking number on their order.
 
 **Setting up:**
 - **Prices:** Admin > Parcel services > Rates (editable in the list).
@@ -150,6 +195,72 @@ destination (pink), the path so far and a truck where the parcel is now (a green
 - Map tiles come from OpenStreetMap by default, which is fine for light use. For a busy live site, sign up with a
   tile provider (MapTiler, Stadia Maps, Thunderforest…) and set `MAP_TILE_URL` and `MAP_TILE_ATTRIBUTION`.
 - The map library (Leaflet 1.9.4, BSD licence) is stored in `static/vendor/leaflet/`, no CDN needed.
+
+### Rider money: cash hand-ins and rider pay
+
+Each rider has a pay rate per pickup and per delivery (Admin > Riders, default GHS 5 and GHS 10). A step
+earns pay only when the rider records it themselves. The rider page shows the cash they hold and the pay they're owed.
+
+Admin > Riders > **Cash and pay** lists every rider holding cash or owed pay. Open a rider to:
+- record a **cash hand-in** when they hand over the cash they collected (it covers exactly the parcels shown), and
+- record a **payout** when you pay them (it covers exactly the jobs shown).
+
+Each parcel or job can only be in one hand-in or payout, so nothing is counted twice.
+
+### Live rider location
+
+On their jobs page a rider can switch on **Share my live location**. While the page is open, their phone sends its position
+every so often, and the tracking map shows a moving rider marker for parcels that are out for delivery (it updates
+every 30 seconds and disappears after 10 minutes without news). Switching it off removes the position at once.
+The public tracking page gets the position rounded to about 1 km.
+
+### Business accounts and monthly invoices
+
+Businesses apply at `/parcels/business/`. Staff approve (or suspend) them in Admin > Business accounts and can set a
+credit limit and payment terms (days). Members of an approved account can choose **Bill my business account** when
+booking: the parcel is booked straight away and nothing is collected. Booking is refused if it would go over the credit limit.
+
+On the 1st of each month an invoice is made for each account covering last month's billable parcels (cancelled ones
+are left out) and emailed to the account. Invoiced parcels can't be cancelled. Members see their invoices at
+`/parcels/business/`; staff use Admin > Invoices to **mark paid** (which marks its parcels paid) or resend.
+To make invoices by hand: `python manage.py make_invoices` (last month) or `--month 2026-11`. Running it twice doesn't make duplicates.
+
+## Background tasks (emails, texts, schedules)
+
+By default emails and texts are sent during the web request, which is fine to start. To send them in the background:
+
+1. Set `BACKGROUND_TASKS=true` in `.env` (and optionally `QCLUSTER_WORKERS`, default 2).
+2. Run the worker next to the web server: `python manage.py qcluster` (keep it running, e.g. as a service).
+
+It uses django-q2 with the database as its queue, so there's nothing else to install. If the queue can't be reached,
+messages are sent straight away instead. Failed tasks are retried up to 3 times; see Admin > Django Q.
+
+The worker also runs these schedules (Admin > Django Q > Scheduled tasks):
+- **Check waiting payments** every 10 minutes (same as `python manage.py check_payments`).
+- **Monthly parcel invoices** on the 1st at 06:00.
+
+## Vendor payouts
+
+The site keeps track of what each vendor is owed. It doesn't send money itself: staff pay by Mobile Money or bank as
+usual and record it.
+
+**When money becomes payable:** an item's earning (sale minus commission) can be paid out once
+- the item is **delivered**, at least `PAYOUT_HOLD_DAYS` days ago (default 3, time for returns and complaints),
+- the order is **paid**: online payments are confirmed automatically; cash orders count once staff mark them paid
+  (Admin > Orders > "Mark selected orders as paid"), meaning the cash has reached you,
+- it isn't already in a payout.
+
+**Paying vendors:** Admin > Stores > Payouts > **Balances / pay vendors** lists every store that is owed money,
+with their Mobile Money or bank details. Send the money, then press **Record payout** and enter the transaction
+reference. The payout covers exactly the items listed on that page (if anything changed while you were looking, it
+asks you to check again), an item can never be paid twice, and the vendor gets an email and a text with the
+statement. Payouts can't be deleted. Only staff with the "Can add payout" permission (and superusers) can record them.
+
+**Vendors** add their payout details under Store settings, and see on **Payouts** what's ready, on hold, waiting
+for the customer's payment and on the way, plus every payout with the items it covered.
+
+An order with items that were already paid out can't be cancelled from the admin: refund the customer by hand and
+agree the difference with the vendor.
 
 ## Order text messages (SMS)
 
@@ -215,10 +326,10 @@ Covers checkout and stock reservation, cancelling and restocking, vendor isolati
 | App | What it does |
 |---|---|
 | `accounts` | Email-based user accounts, sign up, profile |
-| `stores` | Vendor stores and the vendor dashboard |
-| `catalog` | Categories, products, reviews, shop/search pages |
-| `cart` | Session cart |
-| `orders` | Checkout, orders, per-vendor order items, commission |
+| `stores` | Vendor stores, the vendor dashboard and payouts |
+| `catalog` | Categories, products, reviews, wishlist, shop/search pages |
+| `cart` | Session cart and the coupon typed in it |
+| `orders` | Checkout, orders, per-vendor order items, commission, coupons, delivery rates by region |
 | `payments` | PaySwitch client, return page, `check_payments` command, payment log (orders and parcels) |
 | `parcels` | Wanzam Parcels: pricing, booking, tracking, dispatch desk, riders, labels |
 | `core` | Home and info pages, template helpers, `seed_demo` |
@@ -229,12 +340,10 @@ Covers checkout and stock reservation, cancelling and restocking, vendor isolati
 - MySQL or PostgreSQL instead of SQLite (`DB_ENGINE=mysql` + `pip install mysqlclient`)
 - `python manage.py collectstatic`; serve `staticfiles/` and `media/` from the web server
 - Run with gunicorn/uvicorn (Linux) or waitress (Windows) behind HTTPS
-- Real email backend (SMTP), PaySwitch live keys and the scheduled `check_payments` task
+- Real email backend (SMTP), LetsFish SMS keys and PaySwitch live keys
+- `BACKGROUND_TASKS=true` and `python manage.py qcluster` running as a service (sends messages and runs the payment check and monthly invoices)
 
 ## Not built yet (next steps)
 
-- Emails and texts are sent during the web request (fine to start; move to a task queue such as Celery or django-q at higher volume)
-- Vendor payouts (tracking what each vendor is owed and paying them out)
-- Product variants (size/colour), multiple images uploaded by vendors
-- Coupons, wishlists, delivery fees by region
-- Parcels: cash-on-delivery for shop orders collected by the rider, rider payouts and cash hand-in records, live GPS tracking, barcodes/QR on labels, business accounts with monthly invoices
+- Paying vendors and riders through PaySwitch automatically (payouts are recorded by staff for now)
+- Online payment of business invoices (staff mark them paid)

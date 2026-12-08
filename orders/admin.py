@@ -1,7 +1,7 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 
 from . import notifications
-from .models import Order, OrderItem
+from .models import Coupon, DeliveryRate, Order, OrderItem
 
 
 class OrderItemInline(admin.TabularInline):
@@ -17,7 +17,8 @@ class OrderAdmin(admin.ModelAdmin):
     list_display = ["number", "full_name", "phone", "total", "payment_method", "payment_status", "status", "created_at"]
     list_filter = ["status", "payment_status", "payment_method", "created_at"]
     search_fields = ["number", "full_name", "email", "phone"]
-    readonly_fields = ["number", "user", "subtotal", "shipping", "total", "paid_at", "created_at", "updated_at"]
+    readonly_fields = ["number", "user", "subtotal", "shipping", "coupon", "coupon_code", "discount", "total",
+                       "paid_at", "created_at", "updated_at"]
     date_hierarchy = "created_at"
     inlines = [OrderItemInline]
     actions = ["mark_paid", "cancel_orders"]
@@ -31,7 +32,45 @@ class OrderAdmin(admin.ModelAdmin):
     def cancel_orders(self, request, queryset):
         n = 0
         for order in queryset.exclude(status=Order.Status.CANCELLED):
-            order.cancel()
+            try:
+                order.cancel()
+            except ValueError as exc:  # the vendor was already paid for some items
+                self.message_user(request, str(exc), level=messages.ERROR)
+                continue
             notifications.order_cancelled(order, by_customer=False)
             n += 1
         self.message_user(request, f"{n} order(s) cancelled.")
+
+
+@admin.register(DeliveryRate)
+class DeliveryRateAdmin(admin.ModelAdmin):
+    list_display = ["region", "fee", "free_over", "estimate"]
+    list_editable = ["fee", "free_over", "estimate"]
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = {**(extra_context or {}), "title": (
+            f"Delivery fees by region (regions not listed: {DeliveryRate.default_fee()}, "
+            f"free from {DeliveryRate.default_free_over()})"
+        )}
+        return super().changelist_view(request, extra_context)
+
+
+@admin.register(Coupon)
+class CouponAdmin(admin.ModelAdmin):
+    list_display = ["code", "kind", "value", "min_subtotal", "starts_at", "ends_at", "uses", "is_active"]
+    list_filter = ["is_active", "kind"]
+    list_editable = ["is_active"]
+    search_fields = ["code", "description"]
+    readonly_fields = ["uses", "created_at"]
+    fieldsets = [
+        (None, {"fields": ["code", "description", "is_active"]}),
+        ("Discount", {"fields": ["kind", "value", "max_discount", "min_subtotal"],
+                      "description": "The marketplace pays for coupon discounts: vendors still earn their full share."}),
+        ("When and how often", {"fields": ["starts_at", "ends_at", "max_uses", "max_uses_per_customer",
+                                           "first_order_only", "uses", "created_at"]}),
+    ]
+
+    @admin.display(description="used")
+    def uses(self, obj):
+        used = obj.times_used
+        return f"{used} / {obj.max_uses}" if obj.max_uses is not None else used

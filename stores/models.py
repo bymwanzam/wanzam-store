@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 from django.urls import reverse
 from django.utils.text import slugify
 
@@ -35,6 +36,23 @@ class Store(models.Model):
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    # Where the marketplace sends this store's earnings (set by the vendor in store settings).
+    class PayoutMethod(models.TextChoices):
+        MOMO = "momo", "Mobile Money"
+        BANK = "bank", "Bank transfer"
+
+    class MomoNetwork(models.TextChoices):
+        MTN = "mtn", "MTN MoMo"
+        TELECEL = "telecel", "Telecel Cash"
+        AT = "at", "AT Money"
+
+    payout_method = models.CharField("get paid by", max_length=8, choices=PayoutMethod.choices, blank=True)
+    momo_network = models.CharField("Mobile Money network", max_length=10, choices=MomoNetwork.choices, blank=True)
+    bank_name = models.CharField("bank and branch", max_length=100, blank=True)
+    account_name = models.CharField("account name", max_length=100, blank=True,
+                                    help_text="The name registered on the Mobile Money wallet or bank account.")
+    account_number = models.CharField("Mobile Money number or account number", max_length=40, blank=True)
+
     class Meta:
         ordering = ["name"]
 
@@ -56,3 +74,45 @@ class Store(models.Model):
 
     def get_absolute_url(self):
         return reverse("catalog:store_detail", args=[self.slug])
+
+    @property
+    def payout_details(self):
+        """One line for staff, e.g. "MTN MoMo 0241234567 (Ama Mensah)". Empty until the vendor fills it in."""
+        if not (self.payout_method and self.account_number):
+            return ""
+        where = self.get_momo_network_display() if self.payout_method == self.PayoutMethod.MOMO else self.bank_name
+        name = f" ({self.account_name})" if self.account_name else ""
+        return f"{where} {self.account_number}{name}".strip()
+
+
+class Payout(models.Model):
+    """Money the marketplace sent to a vendor, covering a fixed set of delivered order items.
+
+    Recorded by staff after paying by Mobile Money or bank; the site doesn't move the money itself.
+    """
+
+    class Method(models.TextChoices):
+        MOMO = "momo", "Mobile Money"
+        BANK = "bank", "Bank transfer"
+        CASH = "cash", "Cash"
+        OTHER = "other", "Other"
+
+    store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="payouts")
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    method = models.CharField(max_length=8, choices=Method.choices)
+    paid_to = models.CharField(max_length=200, blank=True, help_text="The vendor's payout details at the time.")
+    reference = models.CharField(max_length=80, help_text="Mobile Money transaction ID or bank reference.")
+    note = models.CharField(max_length=200, blank=True)
+    paid_at = models.DateTimeField(default=timezone.now)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-paid_at", "-pk"]
+
+    def __str__(self):
+        return f"{self.store} {self.amount} ({self.paid_at:%d %b %Y})"
+
+    def get_absolute_url(self):
+        return reverse("stores:payout_detail", args=[self.pk])

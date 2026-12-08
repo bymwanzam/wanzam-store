@@ -1,0 +1,7 @@
+{% extends "emails/_layout.html" %}{% load shop %}
+{% block body %}
+<h1 style="font-size:22px;margin:0 0 8px">Invoice {{ invoice.number }}</h1>
+<p style="margin:0 0 12px;color:#3d414a">Hi {{ account.contact_name }}, here is {{ account.name }}'s invoice for parcels sent from {{ invoice.period_start|date:"j F" }} to {{ invoice.period_end|date:"j F Y" }}.</p>
+<p style="margin:0 0 12px;font-size:18px"><strong>{{ invoice.amount|money }}</strong> · due {{ invoice.due_date|date:"j F Y" }} · {{ invoice.parcels.count }} parcel{{ invoice.parcels.count|pluralize }}</p>
+{% include "emails/_button.html" with label="View and print the invoice" %}
+{% endblock %}

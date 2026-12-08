@@ -42,6 +42,7 @@
         <dl>
           <dt>Subtotal</dt><dd>{{ order.subtotal|money }}</dd>
           <dt>Delivery</dt><dd>{% if order.shipping %}{{ order.shipping|money }}{% else %}Free{% endif %}</dd>
+          {% if order.discount %}<dt>Coupon {{ order.coupon_code }}</dt><dd>−{{ order.discount|money }}</dd>{% endif %}
           <dt class="grand">Total</dt><dd class="grand">{{ order.total|money }}</dd>
         </dl>
         <p class="small muted" style="margin:0">Payment: {{ order.get_payment_method_display }}</p>

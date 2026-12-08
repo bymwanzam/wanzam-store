@@ -17,7 +17,8 @@
 
 {% if parcel.order and parcel.order.status == "cancelled" %}<div class="vx-alert ops-alert-bad">{% include "partials/icon.html" with name="return" %}<span><b>The linked order was cancelled.</b> Check with the seller before moving this parcel.</span></div>{% endif %}
 {% if parcel.status == "awaiting_payment" %}<div class="vx-alert">{% include "partials/icon.html" with name="phone" %}<span><b>Not paid yet.</b> Don't collect this parcel until the sender has paid online.</span></div>{% endif %}
-{% if parcel.cash_to_collect %}<div class="vx-alert">{% include "partials/icon.html" with name="phone" %}<span><b>Collect {{ parcel.total|money }} in cash</b> {% if parcel.cash_to_collect == "pickup" %}from the sender at pickup{% else %}from the receiver on delivery{% endif %}.</span></div>{% endif %}
+{% if parcel.cash_at_pickup and parcel.status == "booked" %}<div class="vx-alert">{% include "partials/icon.html" with name="phone" %}<span><b>Collect {{ parcel.cash_at_pickup|money }} in cash</b> from the sender at pickup.</span></div>{% endif %}
+{% if parcel.cash_at_delivery %}<div class="vx-alert">{% include "partials/icon.html" with name="phone" %}<span><b>Collect {{ parcel.cash_at_delivery|money }} in cash</b> from the receiver on delivery{% if parcel.order_cash %} (includes {{ parcel.order_cash|money }} for {{ SITE_NAME }} order {{ parcel.order.number }}){% endif %}.</span></div>{% endif %}
 
 <div class="two-col">
   <div class="ops-main">

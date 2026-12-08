@@ -10,11 +10,11 @@ from collections import defaultdict
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
-from django.db import transaction
 from django.template.loader import render_to_string
 
 from core import sms
 from core.models import SiteSettings
+from core.tasks import run_later
 
 from .models import Order, OrderItem
 
@@ -46,7 +46,8 @@ def _amount(value):
 
 
 def _later(fn, *args):
-    transaction.on_commit(lambda: fn(*args))
+    """Send after the transaction commits (in the background worker when BACKGROUND_TASKS is on)."""
+    run_later(f"{fn.__module__}.{fn.__name__}", *args)
 
 
 def _load(order_id):

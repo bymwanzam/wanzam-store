@@ -34,6 +34,7 @@
           <div class="menu">
             <a href="{% url 'accounts:profile' %}">My account</a>
             <a href="{% url 'orders:list' %}">My orders</a>
+            <a href="{% url 'catalog:wishlist' %}">My wishlist</a>
             <a href="{% url 'parcels:list' %}">My parcels</a>
             {% if user.rider.is_active %}<a href="{% url 'parcels:rider_jobs' %}">My deliveries</a>{% endif %}
             {% if user.is_staff and perms.parcels.dispatch_parcel %}<a href="{% url 'parcels:dispatch' %}">Dispatch desk</a>{% endif %}
@@ -46,6 +47,9 @@
         {% else %}
         <a class="icon-link" href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}">{% include "partials/icon.html" with name="user" %}<span class="label">Sign in</span></a>
         {% endif %}
+        <a class="icon-link" href="{% url 'catalog:wishlist' %}" aria-label="Wishlist, {{ wishlist_ids|length }} item{{ wishlist_ids|length|pluralize }}">
+          {% include "partials/icon.html" with name="heart" %}{% if wishlist_ids %}<span class="badge-count">{{ wishlist_ids|length }}</span>{% endif %}<span class="label">Saved</span>
+        </a>
         <a class="icon-link" href="{% url 'cart:detail' %}" aria-label="Cart, {{ cart_count }} item{{ cart_count|pluralize }}">
           {% include "partials/icon.html" with name="cart" %}{% if cart_count %}<span class="badge-count">{{ cart_count }}</span>{% endif %}<span class="label">Cart</span>
         </a>

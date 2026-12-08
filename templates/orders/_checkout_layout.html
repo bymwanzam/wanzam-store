@@ -1,0 +1,34 @@
+{% extends "app_base.html" %}{% load shop %}
+{# Cart and checkout: the app look, without a sidebar, with a step bar. Works signed in or not. #}
+{% block badge %}Checkout{% endblock %}
+{% block menu_button %}{% endblock %}
+{% block menu_script %}{% endblock %}
+{% block sidebar %}{% endblock %}
+{% block shell_class %}vx-shell-solo{% endblock %}
+{% block top_links %}
+<a href="{% url 'catalog:product_list' %}">Continue shopping</a>
+{% if user.is_authenticated %}<a href="{% url 'accounts:profile' %}">My account</a>{% endif %}
+{% endblock %}
+
+{% block main %}
+{% if request.resolver_match.app_name == "cart" %}
+<ol class="vx-steps" aria-label="Checkout progress">
+  <li class="current" aria-current="step"><span class="vx-step-dot">1</span><span>Cart</span></li>
+  <li><span class="vx-step-dot">2</span><span>Delivery &amp; payment</span></li>
+  <li><span class="vx-step-dot">3</span><span>Done</span></li>
+</ol>
+{% else %}
+<ol class="vx-steps" aria-label="Checkout progress">
+  <li class="done"><a href="{% url 'cart:detail' %}"><span class="vx-step-dot">✓</span><span>Cart</span></a></li>
+  <li class="current" aria-current="step"><span class="vx-step-dot">2</span><span>Delivery &amp; payment</span></li>
+  <li><span class="vx-step-dot">3</span><span>Done</span></li>
+</ol>
+{% endif %}
+{% block checkout %}{% endblock %}
+<div class="vx-trust">
+  <span>{% include "partials/icon.html" with name="shield" %} Secure payment through PaySwitch</span>
+  <span>{% include "partials/icon.html" with name="phone" %} MTN MoMo · Telecel Cash · AT Money · cards</span>
+  <span>{% include "partials/icon.html" with name="truck" %} Free delivery over {{ FREE_SHIPPING_OVER|money }}</span>
+  <span>{% include "partials/icon.html" with name="return" %} Cash on delivery available</span>
+</div>
+{% endblock %}

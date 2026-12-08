@@ -1,0 +1,18 @@
+{% load shop %}{% autoescape off %}Hi {{ order.full_name }},
+
+{% if paid %}We received your payment of {{ order.total|money }}. {% endif %}Your {{ SITE_NAME }} order {{ order.number }} is confirmed.{% if not paid %}
+Please have {{ order.total|money }} ready in cash when it arrives.{% endif %}
+
+{% for item in order.items.all %}- {{ item.quantity }} x {{ item.product_name }} ({{ item.store.name }}): {{ item.line_total|money }}
+{% endfor %}
+Subtotal: {{ order.subtotal|money }}
+Delivery: {% if order.shipping %}{{ order.shipping|money }}{% else %}Free{% endif %}
+Total:    {{ order.total|money }}
+
+Delivering to: {{ order.full_name }}, {{ order.address }}, {{ order.city }}{% if order.region %}, {{ order.region }}{% endif %} ({{ order.phone }})
+
+We'll email you when your items are on the way.
+View your order: {{ url }}
+
+{{ SITE_NAME }}
+{% endautoescape %}

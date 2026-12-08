@@ -1,0 +1,146 @@
+{% extends "base.html" %}{% load shop static %}
+{% block body_class %}home{% endblock %}
+{% block content %}
+<div class="container">
+  {% if banners %}
+  {% include "partials/hero_slider.html" %}
+  {% else %}
+  <section class="hero">
+    <div class="hero-copy">
+      <span class="eyebrow">New on {{ SITE_NAME }}</span>
+      <h1>Everything you need, from sellers you can trust.</h1>
+      <p>Thousands of products from local stores, delivered to your door. Pay with Mobile Money, card or cash.</p>
+      <div style="display:flex;gap:.6rem;flex-wrap:wrap">
+        <a class="btn" href="{% url 'catalog:product_list' %}">Start shopping</a>
+        <a class="btn btn-ghost" href="{% url 'core:sell' %}">Sell with us</a>
+      </div>
+    </div>
+    <div class="hero-art" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+  </section>
+  {% endif %}
+
+  <div class="perks">
+    <div class="perk"><span class="perk-icon">{% include "partials/icon.html" with name="truck" %}</span><div><strong>Fast delivery</strong><span>Free over {{ FREE_SHIPPING_OVER|money }}</span></div></div>
+    <div class="perk"><span class="perk-icon">{% include "partials/icon.html" with name="phone" %}</span><div><strong>Mobile Money</strong><span>MTN, Telecel, AT</span></div></div>
+    <div class="perk"><span class="perk-icon">{% include "partials/icon.html" with name="shield" %}</span><div><strong>Verified sellers</strong><span>Every store is reviewed</span></div></div>
+    <div class="perk"><span class="perk-icon">{% include "partials/icon.html" with name="return" %}</span><div><strong>Cash on delivery</strong><span>Pay when it arrives</span></div></div>
+  </div>
+
+  {% if flash_sales or next_flash %}
+  <section class="section flash-card" aria-labelledby="flash-title">
+    <div class="flash-head">
+      <div class="flash-head-title">
+        <span class="bolt" aria-hidden="true">⚡</span>
+        <div>
+          <h2 id="flash-title">Flash sale</h2>
+          <p>{% if flash_sales %}Big price cuts, limited stock. When it's gone, it's gone.{% else %}The next flash sale starts soon.{% endif %}</p>
+        </div>
+      </div>
+      <div class="flash-timer" {% if flash_sales %}data-countdown="{{ flash_ends|date:'c' }}"{% else %}data-countdown="{{ next_flash.starts_at|date:'c' }}"{% endif %} data-countdown-style="boxes">
+        <span class="lbl">{% if flash_sales %}Ends in{% else %}Starts in{% endif %}</span>
+        <span class="box" data-unit="h">--</span><span class="sep">:</span><span class="box" data-unit="m">--</span><span class="sep">:</span><span class="box" data-unit="s">--</span>
+      </div>
+      {% if flash_sales %}<a class="flash-all" href="{% url 'catalog:product_list' %}?flash=1">See all →</a>{% endif %}
+    </div>
+    {% if flash_sales %}
+    <div class="flash-row">
+      {% for sale in flash_sales %}{% with product=sale.product %}
+      <a class="flash-item" href="{{ product.get_absolute_url }}">
+        <span class="flash-off">-{{ sale.percent_off }}%</span>
+        <span class="thumb">{% if product.image %}<img src="{{ product.image.url }}" alt="" loading="lazy">{% else %}<span class="no-img">{{ product.name|first|upper }}</span>{% endif %}</span>
+        <span class="name">{{ product.name }}</span>
+        <span class="price"><span class="now">{{ sale.sale_price|money }}</span><span class="was">{{ product.price|money }}</span></span>
+        <span class="flash-progress" role="progressbar" aria-valuenow="{{ sale.percent_sold }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ sale.percent_sold }}% sold"><span style="width:{{ sale.percent_sold }}%"></span></span>
+        <span class="small {% if sale.remaining <= 5 %}hot{% else %}muted{% endif %}">{% if sale.remaining <= 5 %}Only {{ sale.remaining }} left!{% else %}{{ sale.sold }} sold · {{ sale.remaining }} left{% endif %}</span>
+      </a>
+      {% endwith %}{% endfor %}
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <section class="section parcel-band">
+    <div>
+      <span class="eyebrow">New · {{ SITE_NAME }} Parcels</span>
+      <h2>Send a parcel anywhere in Ghana</h2>
+      <p>Not just shop orders: send anything to anyone, with doorstep pickup, live tracking and SMS updates.</p>
+    </div>
+    <form action="{% url 'parcels:track' %}" method="get" class="track-input">
+      <label class="sr-only" for="home-track">Tracking number</label>
+      <input id="home-track" type="text" name="number" placeholder="Tracking number, e.g. WP7K3MZQ2A">
+      <button class="btn" type="submit">Track</button>
+      <a class="btn btn-ghost" href="{% url 'parcels:book' %}">Send a parcel</a>
+    </form>
+  </section>
+
+  {% if categories %}
+  <section class="section">
+    <div class="section-head"><div><span class="sx-eyebrow">Browse</span><h2>Shop by category</h2></div><a href="{% url 'catalog:product_list' %}">See everything →</a></div>
+    <div class="cat-grid">
+      {% for c in categories %}
+      <a class="cat-tile" href="{{ c.get_absolute_url }}"><span class="bubble">{{ c.name|first }}</span><strong>{{ c.name }}</strong><span>{{ c.n }} item{{ c.n|pluralize }}</span><span class="cat-go" aria-hidden="true">→</span></a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+
+  {% if featured %}
+  <section class="section">
+    <div class="section-head"><div><span class="sx-eyebrow">Hand-picked</span><h2>Featured products</h2></div><a href="{% url 'catalog:product_list' %}">Shop all →</a></div>
+    <div class="grid">{% for product in featured %}{% include "partials/product_card.html" %}{% endfor %}</div>
+  </section>
+  {% endif %}
+
+  {% if deals %}
+  <section class="section">
+    <div class="section-head"><div><span class="sx-eyebrow">Save more</span><h2>Today's deals</h2></div><a href="{% url 'catalog:product_list' %}?on_sale=1">All deals →</a></div>
+    <div class="grid">{% for product in deals %}{% include "partials/product_card.html" %}{% endfor %}</div>
+  </section>
+  {% endif %}
+
+  {% if new_arrivals %}
+  <section class="section">
+    <div class="section-head"><div><span class="sx-eyebrow">Just in</span><h2>New arrivals</h2></div><a href="{% url 'catalog:product_list' %}?sort=new">More →</a></div>
+    <div class="grid">{% for product in new_arrivals %}{% include "partials/product_card.html" %}{% endfor %}</div>
+  </section>
+  {% endif %}
+
+  {% if stores %}
+  <section class="section">
+    <div class="section-head"><div><span class="sx-eyebrow">Local sellers</span><h2>Popular stores</h2></div><a href="{% url 'catalog:store_list' %}">All stores →</a></div>
+    <div class="grid">
+      {% for store in stores %}
+      <a class="store-card" href="{{ store.get_absolute_url }}">
+        <span class="avatar">{% if store.logo %}<img src="{{ store.logo.url }}" alt="">{% else %}{{ store.initials }}{% endif %}</span>
+        <span><strong>{{ store.name }}</strong><br><span class="muted small">{{ store.product_count }} product{{ store.product_count|pluralize }}{% if store.city %} · {{ store.city }}{% endif %}</span></span>
+        <span class="store-go" aria-hidden="true">→</span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="section sell-hero">
+    <div>
+      <span class="sx-eyebrow sx-eyebrow-light">Sell on {{ SITE_NAME }}</span>
+      <h2>Turn your shop into an online store.</h2>
+      <p>List your products in minutes, get paid by Mobile Money and let {{ SITE_NAME }} Parcels handle delivery.</p>
+    </div>
+    <div class="sell-hero-actions">
+      {% if user.store_or_none %}<a class="btn sx-btn-white" href="{% url 'stores:dashboard' %}">Open my dashboard</a>
+      {% else %}<a class="btn sx-btn-white" href="{% url 'core:sell' %}">Start selling</a>{% endif %}
+      <a class="btn sx-btn-glass" href="{% url 'catalog:store_list' %}">Browse stores</a>
+    </div>
+  </section>
+
+  {% if not featured and not new_arrivals %}
+  <div class="card empty section">
+    {% include "partials/icon.html" with name="box" %}
+    <h2>No products yet</h2>
+    <p>Run <code>python manage.py seed_demo</code> to load sample stores and products, or <a href="{% url 'core:sell' %}" style="color:var(--pink)">open a store</a>.</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}{% if banners|length > 1 %}<script src="{% static 'js/slider.js' %}" defer></script>{% endif %}{% endblock %}

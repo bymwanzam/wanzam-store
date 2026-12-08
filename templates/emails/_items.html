@@ -1,0 +1,8 @@
+{% load shop %}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:14px;margin:12px 0">
+  {% for item in items %}
+  <tr>
+    <td style="padding:8px 0;border-bottom:1px solid #ebe5df">{{ item.quantity }} × {{ item.product_name }}{% if show_store and item.store %}<br><span style="color:#6b7079;font-size:12px">Sold by {{ item.store.name }}</span>{% endif %}</td>
+    <td style="padding:8px 0;border-bottom:1px solid #ebe5df;text-align:right;white-space:nowrap">{{ item.line_total|money }}</td>
+  </tr>
+  {% endfor %}
+</table>

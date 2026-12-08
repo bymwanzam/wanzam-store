@@ -1,0 +1,9 @@
+{% extends "stores/_layout.html" %}
+{% block dash_title %}Store settings{% endblock %}
+{% block dash %}
+<h1>Store settings</h1>
+<form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}
+  {% include "stores/_store_fields.html" %}
+  <button class="btn btn-brand" type="submit">Save</button>
+</form>
+{% endblock %}

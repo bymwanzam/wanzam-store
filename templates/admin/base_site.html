@@ -1,0 +1,26 @@
+{% extends "admin/base.html" %}{% load static %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block extrastyle %}{{ block.super }}
+{% include "partials/favicon.html" %}
+<link rel="stylesheet" href="{% static 'css/admin.css' %}">
+{% endblock %}
+
+{% block branding %}
+<a class="wz-brand" href="{% url 'admin:index' %}">
+  {% include "partials/brand_mark.html" with cls="wz-logo" %}
+  <span class="wz-brand-text"><strong>{{ SITE_NAME|default:"Wanzam" }}</strong><small>Admin</small></span>
+</a>
+<span class="visually-hidden" id="site-name">{{ site_header|default:_('Django administration') }}</span>
+{% if user.is_anonymous %}
+  {% include "admin/color_theme_toggle.html" %}
+{% endif %}
+{% endblock %}
+
+{% block welcome-msg %}
+  <span class="wz-avatar" aria-hidden="true">{{ user.get_short_name|default:user.get_username|slice:":1"|upper }}</span>
+  <strong class="wz-user">{% firstof user.get_short_name user.get_username %}</strong>
+{% endblock %}
+
+{% block nav-global %}{% endblock %}

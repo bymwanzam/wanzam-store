@@ -1,0 +1,26 @@
+{% extends "app_base.html" %}
+{% block title %}{% block dash_title %}Dashboard{% endblock %} · {{ store.name }} · {{ SITE_NAME }} Vendor{% endblock %}
+{% block badge %}Vendor{% endblock %}
+{% block home_url %}{% url 'stores:dashboard' %}{% endblock %}
+{% block nav_label %}Vendor{% endblock %}
+{% block help_text %}We're here for our sellers.{% endblock %}
+
+{% block nav %}
+<div class="vx-store">
+  <span class="vx-store-logo">{% if store.logo %}<img src="{{ store.logo.url }}" alt="">{% else %}{{ store.initials }}{% endif %}</span>
+  <span class="vx-store-name"><strong>{{ store.name }}</strong><span>{{ store.get_status_display }} store</span></span>
+</div>
+{% with u=request.resolver_match.url_name %}
+<p class="vx-nav-label">Store</p>
+<a href="{% url 'stores:dashboard' %}"{% if u == "dashboard" %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="grid" %} Overview</a>
+<a href="{% url 'stores:product_list' %}"{% if "product" in u %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="box" %} Products</a>
+<a href="{% url 'stores:order_list' %}"{% if "order" in u %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="list" %} Orders</a>
+<a href="{% url 'stores:settings' %}"{% if u == "settings" %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="settings" %} Store settings</a>
+<p class="vx-nav-label">Shortcuts</p>
+<a href="{% url 'stores:product_create' %}">{% include "partials/icon.html" with name="plus" %} Add product</a>
+<a href="{% url 'parcels:landing' %}">{% include "partials/icon.html" with name="truck" %} {{ SITE_NAME }} Parcels</a>
+<a href="{{ store.get_absolute_url }}" target="_blank" rel="noopener">{% include "partials/icon.html" with name="eye" %} View my store</a>
+{% endwith %}
+{% endblock %}
+
+{% block main %}{% block dash %}{% endblock %}{% endblock %}

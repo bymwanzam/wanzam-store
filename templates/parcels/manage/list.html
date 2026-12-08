@@ -1,0 +1,96 @@
+{% extends "parcels/manage/_layout.html" %}{% load static shop %}
+{% block ops_title %}{% if desk %}Dispatch desk{% else %}My deliveries{% endif %}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/parcels.css' %}">{% endblock %}
+{% block ops %}
+<section class="vx-hero vx-hero-teal">
+  <div>
+    <p class="vx-eyebrow">{% now "l, j F Y" %}</p>
+    {% if desk %}
+    <h1>Dispatch desk</h1>
+    <p class="vx-hero-sub">{% if counts.unassigned %}{{ counts.unassigned }} active parcel{{ counts.unassigned|pluralize }} still need{{ counts.unassigned|pluralize:"s," }} a rider.{% else %}Every active parcel has a rider.{% endif %} {{ counts.delivered_today }} delivered today.</p>
+    {% else %}
+    <h1>{% now "G" as hour %}{% if hour|add:0 < 12 %}Good morning{% elif hour|add:0 < 17 %}Good afternoon{% else %}Good evening{% endif %}, {{ rider.user.first_name|default:rider.user }}</h1>
+    <p class="vx-hero-sub">{{ rider.city }}{% if rider.vehicle %} · {{ rider.vehicle }}{% endif %} · {% if page.paginator.count %}{{ page.paginator.count }} job{{ page.paginator.count|pluralize }} on your list.{% else %}No jobs right now.{% endif %}</p>
+    {% endif %}
+  </div>
+  <div class="vx-hero-actions">
+    <a class="vx-btn vx-btn-light" href="{% url 'parcels:track' %}">{% include "partials/icon.html" with name="search" %} Track a parcel</a>
+    {% if desk %}<a class="vx-btn vx-btn-white" href="{% url 'admin:parcels_parcel_changelist' %}">{% include "partials/icon.html" with name="settings" %} Open in admin</a>{% endif %}
+  </div>
+</section>
+
+{% if desk %}
+<section class="vx-kpis" aria-label="Key figures">
+  <a class="vx-kpi vx-kpi-teal{% if view == 'booked' %} is-current{% endif %}" href="?view=booked">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="box" %}</span>
+    <span class="vx-kpi-label">To collect</span><span class="vx-kpi-value">{{ counts.to_collect }}</span><span class="vx-kpi-foot">Booked, waiting for pickup</span>
+  </a>
+  <a class="vx-kpi vx-kpi-pink{% if view == 'unassigned' %} is-current{% endif %}" href="?view=unassigned">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="user" %}</span>
+    <span class="vx-kpi-label">No rider yet</span><span class="vx-kpi-value">{{ counts.unassigned }}</span><span class="vx-kpi-foot">{% if counts.unassigned %}<b class="vx-bad">Assign a rider</b>{% else %}All assigned{% endif %}</span>
+  </a>
+  <a class="vx-kpi vx-kpi-violet" href="?view=active">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="truck" %}</span>
+    <span class="vx-kpi-label">On the move</span><span class="vx-kpi-value">{{ counts.moving }}</span><span class="vx-kpi-foot">Collected, in transit or out for delivery</span>
+  </a>
+  <a class="vx-kpi vx-kpi-orange{% if view == 'failed_attempt' %} is-current{% endif %}" href="?view=failed_attempt">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="return" %}</span>
+    <span class="vx-kpi-label">Failed attempts</span><span class="vx-kpi-value">{{ counts.problems }}</span><span class="vx-kpi-foot">{{ counts.delivered_today }} delivered today</span>
+  </a>
+</section>
+
+<form class="vx-card ops-filter" method="get">
+  <span class="ops-search">{% include "partials/icon.html" with name="search" %}<input type="search" name="q" value="{{ q }}" placeholder="Tracking number, name, phone or town" aria-label="Search parcels"></span>
+  <select name="view" aria-label="Show">
+    <option value="active"{% if view == "active" %} selected{% endif %}>All active parcels</option>
+    <option value="unassigned"{% if view == "unassigned" %} selected{% endif %}>Active, no rider</option>
+    <option value="all"{% if view == "all" %} selected{% endif %}>Everything</option>
+    {% for value, label in statuses %}<option value="{{ value }}"{% if view == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-brand btn-sm" type="submit">Filter</button>
+  {% if q or view != "active" %}<a class="vx-link" href="{% url 'parcels:dispatch' %}">Reset</a>{% endif %}
+</form>
+{% else %}
+<section class="vx-kpis" aria-label="Key figures">
+  <div class="vx-kpi vx-kpi-teal">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="truck" %}</span>
+    <span class="vx-kpi-label">Active jobs</span><span class="vx-kpi-value">{{ page.paginator.count }}</span><span class="vx-kpi-foot">Assigned to you</span>
+  </div>
+  <div class="vx-kpi vx-kpi-orange">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="phone" %}</span>
+    <span class="vx-kpi-label">Cash collected today</span><span class="vx-kpi-value">{{ cash_today|money }}</span><span class="vx-kpi-foot">From {{ cash_count }} parcel{{ cash_count|pluralize }}. Hand it in at the hub.</span>
+  </div>
+</section>
+{% endif %}
+
+<div class="vx-card ops-jobs">
+  <div class="vx-card-head"><h2>{% if desk %}Parcels{% else %}Your jobs{% endif %}</h2><span class="vx-muted">{{ page.paginator.count }} in this view</span></div>
+  {% if page.object_list %}
+  <ul class="ops-list">
+    {% for p in page %}
+    <li>
+      <a class="ops-row" href="{% url 'parcels:manage' p.tracking_number %}">
+        <span class="ops-id">
+          <strong class="ops-no">{{ p.tracking_number }}</strong>
+          <span class="vx-sub">{{ p.created_at|date:"j M, H:i" }}{% if p.fragile %} · <b class="ops-fragile">Fragile</b>{% endif %}</span>
+        </span>
+        <span class="ops-route">
+          <span class="ops-stop"><i class="ops-dot ops-from"></i><span><b>{% if p.pickup_method == "dropoff" %}Hub drop-off{% else %}{{ p.pickup_city }}{% endif %}</b><span class="vx-sub">{% if p.pickup_method == "dropoff" %}{{ p.dropoff_hub.name }}{% else %}{{ p.sender_name }} · {{ p.sender_phone }}{% endif %}</span></span></span>
+          <span class="ops-stop"><i class="ops-dot ops-to"></i><span><b>{{ p.delivery_city }}</b><span class="vx-sub">{{ p.receiver_name }} · {{ p.receiver_phone }}</span></span></span>
+        </span>
+        <span class="ops-meta">
+          <span class="pill {{ p.status }}">{{ p.get_status_display }}</span>
+          {% if desk %}<span class="vx-sub">{% if p.rider %}Rider: {{ p.rider.user.first_name|default:p.rider.user }}{% else %}<b class="vx-bad">No rider</b>{% endif %}</span>{% endif %}
+          {% if p.cash_to_collect %}<span class="ops-cash">Collect {{ p.total|money }} at {{ p.cash_to_collect }}</span>{% endif %}
+        </span>
+        <span class="vx-arrow" aria-hidden="true">→</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% include "partials/pagination.html" %}
+  {% else %}
+  <div class="vx-empty-mini">{% include "partials/icon.html" with name="truck" %}<p>{% if desk %}No parcels here.{% else %}No jobs right now. New ones appear here when dispatch assigns them to you.{% endif %}</p></div>
+  {% endif %}
+</div>
+{% endblock %}

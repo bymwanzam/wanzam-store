@@ -1,0 +1,109 @@
+{% extends "base.html" %}{% load shop %}
+{% block title %}{{ title }} · {{ SITE_NAME }}{% endblock %}
+{% block body_class %}catalog{% endblock %}
+{% block content %}
+<div class="container">
+  {% if store %}
+  <section class="sx-hero sx-hero-store">
+    <span class="avatar lg">{% if store.logo %}<img src="{{ store.logo.url }}" alt="">{% else %}{{ store.initials }}{% endif %}</span>
+    <div class="sx-hero-text">
+      <span class="sx-eyebrow sx-eyebrow-light">✓ Verified seller</span>
+      <h1>{{ store.name }}</h1>
+      {% if store.tagline %}<p>{{ store.tagline }}</p>{% endif %}
+    </div>
+    <dl class="sx-hero-stats">
+      <div><dt>Products</dt><dd>{{ store_product_count }}</dd></div>
+      {% if store.city %}<div><dt>Based in</dt><dd>{{ store.city }}</dd></div>{% endif %}
+      <div><dt>Selling since</dt><dd>{{ store.created_at|date:"M Y" }}</dd></div>
+    </dl>
+  </section>
+  {% if store.description %}<details class="sx-card sx-about"><summary>About {{ store.name }}</summary><div class="prose">{{ store.description|linebreaks }}</div></details>{% endif %}
+  {% else %}
+  <section class="sx-hero">
+    <div class="sx-hero-text">
+      <nav class="sx-crumbs" aria-label="Breadcrumb"><a href="{% url 'core:home' %}">Home</a>{% if category %}{% if category.parent %} <span>›</span> <a href="{{ category.parent.get_absolute_url }}">{{ category.parent.name }}</a>{% endif %}{% elif filters.q or request.GET.flash %} <span>›</span> <a href="{% url 'catalog:product_list' %}">Shop</a>{% endif %} <span>›</span> <span aria-current="page">{{ title }}</span></nav>
+      <h1>{% if request.GET.flash %}⚡ {% endif %}{{ title }}</h1>
+      <p>{{ page.paginator.count }} product{{ page.paginator.count|pluralize }}{% if category %} in {{ category.name }}{% endif %} from trusted local sellers</p>
+    </div>
+    {% if subcategories %}
+    <div class="sx-chips">{% for c in subcategories %}<a href="{{ c.get_absolute_url }}">{{ c.name }}</a>{% endfor %}</div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <div class="sidebar-layout sx-listing">
+    <aside class="sx-card filters" id="filters">
+      <button type="button" class="sx-filter-toggle" aria-expanded="false" aria-controls="filter-form" hidden>
+        <span>Filters{% if request.GET.min or request.GET.max or request.GET.in_stock or request.GET.on_sale or request.GET.flash %} <b class="sx-dot" aria-label="(active)"></b>{% endif %}</span><span aria-hidden="true">▾</span>
+      </button>
+      <form method="get" id="filter-form">
+        {% if filters.q %}<input type="hidden" name="q" value="{{ filters.q }}">{% endif %}
+        <input type="hidden" name="sort" value="{{ filters.sort }}">
+        <div class="sx-filters-head"><h2>Filters</h2>{% if request.GET %}<a href="{{ request.path }}">Clear all</a>{% endif %}</div>
+        {% if not store %}
+        <h3>Categories</h3>
+        <ul>
+          {% if subcategories %}
+            {% for c in subcategories %}<li><a href="{{ c.get_absolute_url }}">{{ c.name }}<span aria-hidden="true">→</span></a></li>{% endfor %}
+          {% else %}
+            {% for c in top_categories %}<li><a href="{{ c.get_absolute_url }}"{% if category.pk == c.pk %} class="active" aria-current="page"{% endif %}>{{ c.name }}<span aria-hidden="true">→</span></a></li>{% endfor %}
+          {% endif %}
+        </ul>
+        {% endif %}
+        <h3>Price ({{ CURRENCY_SYMBOL }})</h3>
+        <div class="price-range">
+          <input type="number" name="min" min="0" step="1" placeholder="Min" value="{{ filters.min }}" aria-label="Minimum price">
+          <span aria-hidden="true">–</span>
+          <input type="number" name="max" min="0" step="1" placeholder="Max" value="{{ filters.max }}" aria-label="Maximum price">
+        </div>
+        <h3>Show</h3>
+        <label class="sx-switch"><input type="checkbox" name="in_stock" value="1"{% if request.GET.in_stock %} checked{% endif %}><span aria-hidden="true"></span> In stock only</label>
+        <label class="sx-switch"><input type="checkbox" name="on_sale" value="1"{% if request.GET.on_sale %} checked{% endif %}><span aria-hidden="true"></span> On sale</label>
+        <label class="sx-switch"><input type="checkbox" name="flash" value="1"{% if request.GET.flash %} checked{% endif %}><span aria-hidden="true"></span> ⚡ Flash sale</label>
+        <button class="btn btn-brand btn-block sx-apply" type="submit">Apply filters</button>
+      </form>
+    </aside>
+
+    <section>
+      <div class="sx-card toolbar">
+        <span><strong>{{ page.paginator.count }}</strong> <span class="muted">product{{ page.paginator.count|pluralize }}{% if page.paginator.num_pages > 1 %} · page {{ page.number }} of {{ page.paginator.num_pages }}{% endif %}</span></span>
+        <form method="get" class="inline-form">
+          {% for key, value in request.GET.items %}{% if key != "sort" and key != "page" %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
+          <label for="sort" class="small muted" style="margin:0">Sort by</label>
+          <select id="sort" name="sort" onchange="this.form.submit()">
+            {% for key, s in sorts.items %}<option value="{{ key }}"{% if filters.sort == key %} selected{% endif %}>{{ s.0 }}</option>{% endfor %}
+          </select>
+          <noscript><button class="btn btn-sm" type="submit">Go</button></noscript>
+        </form>
+      </div>
+      {% if page.object_list %}
+        <div class="grid">{% for product in page.object_list %}{% include "partials/product_card.html" %}{% endfor %}</div>
+        {% include "partials/pagination.html" %}
+      {% else %}
+        <div class="sx-card sx-empty">
+          <span class="sx-empty-icon">{% include "partials/icon.html" with name="search" %}</span>
+          <h3>Nothing found</h3>
+          <p class="muted">Try a different search or remove some filters.</p>
+          <a class="btn btn-brand" href="{% url 'catalog:product_list' %}">See all products</a>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Phones: filters fold away behind a button so products show first.
+  (function () {
+    var aside = document.getElementById("filters"), button = aside && aside.querySelector(".sx-filter-toggle");
+    if (!button) return;
+    button.hidden = false;
+    aside.classList.add("js-fold");
+    button.addEventListener("click", function () {
+      var open = aside.classList.toggle("open");
+      button.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+  })();
+</script>
+{% endblock %}

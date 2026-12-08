@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Stores · {{ SITE_NAME }}{% endblock %}
+{% block body_class %}catalog{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="sx-hero">
+    <div class="sx-hero-text">
+      <nav class="sx-crumbs" aria-label="Breadcrumb"><a href="{% url 'core:home' %}">Home</a> <span>›</span> <span aria-current="page">Stores</span></nav>
+      <h1>Stores</h1>
+      <p>Every seller on {{ SITE_NAME }} is reviewed before they can sell.</p>
+    </div>
+    {% if user.store_or_none %}<a class="btn sx-btn-white" href="{% url 'stores:dashboard' %}">My store dashboard</a>{% else %}<a class="btn sx-btn-white" href="{% url 'core:sell' %}">Open your store</a>{% endif %}
+  </section>
+  {% if stores %}
+  <div class="sx-store-grid">
+    {% for store in stores %}
+    <a class="store-card" href="{{ store.get_absolute_url }}">
+      <span class="avatar">{% if store.logo %}<img src="{{ store.logo.url }}" alt="">{% else %}{{ store.initials }}{% endif %}</span>
+      <span><strong>{{ store.name }}</strong><br><span class="muted small">{% if store.tagline %}{{ store.tagline }}<br>{% endif %}{{ store.product_count }} product{{ store.product_count|pluralize }}{% if store.city %} · {{ store.city }}{% endif %}</span></span>
+      <span class="store-go" aria-hidden="true">→</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="sx-card sx-empty">
+    <span class="sx-empty-icon">{% include "partials/icon.html" with name="store" %}</span>
+    <h3>No stores yet</h3>
+    <p class="muted">Be the first to open one.</p>
+    <a class="btn btn-brand" href="{% url 'core:sell' %}">Start selling</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

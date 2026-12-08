@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Application status · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="container narrow">
+  <div class="card empty" style="color:var(--ink)">
+    {% include "partials/icon.html" with name="store" %}
+    <h1>{{ store.name }}</h1>
+    {% if store.status == "suspended" %}
+      <p><span class="pill suspended">Suspended</span></p>
+      <p class="muted">Your store is currently suspended and its products are hidden. Please <a href="{% url 'core:contact' %}" style="color:var(--pink)">contact us</a>.</p>
+    {% else %}
+      <p><span class="pill pending">Under review</span></p>
+      <p class="muted">Thanks for applying! We'll review your store shortly. Once approved you can add products and start selling.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

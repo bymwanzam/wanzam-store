@@ -1,0 +1,64 @@
+{% load static shop %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ SITE_NAME }}{% endblock %}</title>
+  {% include "partials/favicon.html" %}
+  <link rel="stylesheet" href="{% static 'css/wanzam.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app-shell.css' %}">
+</head>
+{# Sign in, sign up and password reset: brand panel + form card, same look as the admin login. #}
+<body class="app-shell auth-page">
+  <a class="sr-only" href="#main">Skip to content</a>
+  <div class="auth">
+    <aside class="auth-brand">
+      <a class="vx-brand" href="{% url 'core:home' %}">
+        {% include "partials/brand_mark.html" with cls="vx-logo" %}
+        <span class="vx-brand-text"><strong>{{ SITE_NAME }}</strong></span>
+      </a>
+      <div class="auth-pitch">
+        <h2>{% block pitch_title %}Shop from trusted local sellers.{% endblock %}</h2>
+        <p>{% block pitch_text %}One account for shopping, sending parcels and selling across Ghana.{% endblock %}</p>
+        <ul class="auth-perks">
+          <li><span>{% include "partials/icon.html" with name="phone" %}</span><div><strong>Pay your way</strong>MTN MoMo, Telecel Cash, AT Money, cards or cash on delivery</div></li>
+          <li><span>{% include "partials/icon.html" with name="truck" %}</span><div><strong>Track every order</strong>Text updates from checkout to your door</div></li>
+          <li><span>{% include "partials/icon.html" with name="box" %}</span><div><strong>Send parcels</strong>Doorstep pickup anywhere in Ghana</div></li>
+          <li><span>{% include "partials/icon.html" with name="store" %}</span><div><strong>Sell with us</strong>Open a store and reach new customers</div></li>
+        </ul>
+      </div>
+      <p class="auth-foot">© {% now "Y" %} {{ SITE_NAME }}.{% if site.copyright_text %} {{ site.copyright_text }}{% endif %}{% if site.designed_by %} · Designed by {% if site.designed_by_url %}<a href="{{ site.designed_by_url }}" target="_blank" rel="noopener">{{ site.designed_by }}</a>{% else %}{{ site.designed_by }}{% endif %}{% endif %}</p>
+    </aside>
+
+    <main class="auth-main" id="main">
+      <a class="auth-back" href="{% url 'core:home' %}">← Back to shop</a>
+      <div class="auth-card">
+        <a class="auth-mobile-brand vx-brand" href="{% url 'core:home' %}">{% include "partials/brand_mark.html" with cls="vx-logo" %}<span class="vx-brand-text"><strong>{{ SITE_NAME }}</strong></span></a>
+        {% if messages %}
+        <ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% block auth %}{% endblock %}
+      </div>
+    </main>
+  </div>
+  <script>
+    // Show/hide buttons for password boxes.
+    document.querySelectorAll('.auth-card input[type="password"]').forEach(function (input) {
+      var wrap = document.createElement("div"), button = document.createElement("button");
+      wrap.className = "auth-pw";
+      input.parentNode.insertBefore(wrap, input);
+      wrap.appendChild(input);
+      button.type = "button";
+      button.textContent = "Show";
+      button.setAttribute("aria-label", "Show password");
+      button.addEventListener("click", function () {
+        var hidden = input.type === "password";
+        input.type = hidden ? "text" : "password";
+        button.textContent = hidden ? "Hide" : "Show";
+        button.setAttribute("aria-label", hidden ? "Hide password" : "Show password");
+      });
+      wrap.appendChild(button);
+    });
+  </script>
+</body>
+</html>

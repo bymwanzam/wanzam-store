@@ -1,0 +1,11 @@
+{% load shop %}{% if page.has_other_pages %}
+<nav class="pagination" aria-label="Pages">
+  {% if page.has_previous %}<a href="?{% query page=page.previous_page_number %}" aria-label="Previous">‹</a>{% endif %}
+  {% for n in page.paginator.page_range %}
+    {% if n == page.number %}<span class="current" aria-current="page">{{ n }}</span>
+    {% elif n > page.number|add:"-3" and n < page.number|add:"3" or n == 1 or n == page.paginator.num_pages %}<a href="?{% query page=n %}">{{ n }}</a>
+    {% elif n == page.number|add:"-3" or n == page.number|add:"3" %}<span>…</span>{% endif %}
+  {% endfor %}
+  {% if page.has_next %}<a href="?{% query page=page.next_page_number %}" aria-label="Next">›</a>{% endif %}
+</nav>
+{% endif %}

@@ -1,0 +1,139 @@
+from decimal import Decimal, InvalidOperation
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
+from django.db.models import Avg, Count, F, Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
+
+from stores.models import Store
+
+from .forms import ReviewForm
+from .models import Category, FlashSale, Product, Review
+
+SORTS = {
+    "new": ("Newest", "-created_at"),
+    "price_asc": ("Price: low to high", "price"),
+    "price_desc": ("Price: high to low", "-price"),
+    "name": ("Name A–Z", "name"),
+}
+PER_PAGE = 12
+
+
+def _decimal(value):
+    try:
+        return Decimal(value) if value not in (None, "") else None
+    except InvalidOperation:
+        return None
+
+
+def _filtered(request, qs):
+    q = request.GET.get("q", "").strip()
+    if q:
+        qs = qs.filter(
+            Q(name__icontains=q) | Q(short_description__icontains=q)
+            | Q(category__name__icontains=q) | Q(store__name__icontains=q)
+        )
+    lo, hi = _decimal(request.GET.get("min")), _decimal(request.GET.get("max"))
+    if lo is not None:
+        qs = qs.filter(price__gte=lo)
+    if hi is not None:
+        qs = qs.filter(price__lte=hi)
+    if request.GET.get("in_stock"):
+        qs = qs.filter(stock__gt=0)
+    live_flash = FlashSale.objects.live().values("product_id")
+    if request.GET.get("on_sale"):
+        qs = qs.filter(Q(compare_at_price__gt=F("price")) | Q(pk__in=live_flash))
+    if request.GET.get("flash"):
+        qs = qs.filter(pk__in=live_flash)
+    sort = request.GET.get("sort", "new")
+    qs = qs.order_by(SORTS.get(sort, SORTS["new"])[1], "pk")
+    return qs, {"q": q, "min": request.GET.get("min", ""), "max": request.GET.get("max", ""), "sort": sort}
+
+
+def _listing(request, qs, template_ctx):
+    qs, filters = _filtered(request, qs.select_related("store", "category"))
+    page = Paginator(qs, PER_PAGE).get_page(request.GET.get("page"))
+    page.object_list = FlashSale.attach(page.object_list)
+    params = request.GET.copy()
+    params.pop("page", None)
+    ctx = {
+        "page": page, "filters": filters, "sorts": SORTS, "querystring": params.urlencode(),
+        "top_categories": Category.objects.filter(parent__isnull=True),
+    }
+    ctx.update(template_ctx)
+    return render(request, "catalog/product_list.html", ctx)
+
+
+def product_list(request):
+    if request.GET.get("q"):
+        title = f'Results for "{request.GET["q"]}"'
+    elif request.GET.get("flash"):
+        title = "Flash sale"
+    else:
+        title = "Shop all products"
+    return _listing(request, Product.objects.visible(), {"title": title})
+
+
+def category(request, slug):
+    cat = get_object_or_404(Category, slug=slug)
+    qs = Product.objects.visible().filter(category_id__in=cat.descendant_ids())
+    return _listing(request, qs, {"title": cat.name, "category": cat, "subcategories": cat.children.all()})
+
+
+def _rating_bars(reviews, total):
+    """[(5, count, percent), ... (1, count, percent)] for the review summary."""
+    counts = dict(reviews.order_by().values_list("rating").annotate(n=Count("pk")))
+    return [(star, counts.get(star, 0), round(100 * counts.get(star, 0) / total) if total else 0) for star in range(5, 0, -1)]
+
+
+def product_detail(request, slug):
+    product = get_object_or_404(Product.objects.visible().select_related("store", "category"), slug=slug)
+    reviews = product.reviews.select_related("user")
+    stats = reviews.aggregate(avg=Avg("rating"), n=Count("pk"))
+    related = FlashSale.attach(
+        Product.objects.visible().filter(category=product.category).exclude(pk=product.pk)
+        .select_related("store")[:4]
+    )
+    user_review = None
+    if request.user.is_authenticated:
+        user_review = reviews.filter(user=request.user).first()
+    return render(request, "catalog/product_detail.html", {
+        "product": product, "reviews": reviews[:20], "rating_avg": stats["avg"], "rating_count": stats["n"],
+        "rating_bars": _rating_bars(reviews, stats["n"]),
+        "related": related, "review_form": ReviewForm(instance=user_review), "user_review": user_review,
+    })
+
+
+@login_required
+@require_POST
+def review_submit(request, slug):
+    product = get_object_or_404(Product.objects.visible(), slug=slug)
+    if product.store.owner_id == request.user.pk:
+        messages.error(request, "You can't review your own product.")
+        return redirect(product)
+    existing = Review.objects.filter(product=product, user=request.user).first()
+    form = ReviewForm(request.POST, instance=existing)
+    if form.is_valid():
+        review = form.save(commit=False)
+        review.product, review.user = product, request.user
+        review.save()
+        messages.success(request, "Thanks for your review!")
+    else:
+        messages.error(request, "Please choose a rating from 1 to 5.")
+    return redirect(f"{product.get_absolute_url()}#reviews")
+
+
+def store_list(request):
+    stores = (
+        Store.objects.filter(status=Store.Status.APPROVED)
+        .annotate(product_count=Count("products", filter=Q(products__is_active=True)))
+    )
+    return render(request, "catalog/store_list.html", {"stores": stores})
+
+
+def store_detail(request, slug):
+    store = get_object_or_404(Store, slug=slug, status=Store.Status.APPROVED)
+    products = Product.objects.visible().filter(store=store)
+    return _listing(request, products, {"title": store.name, "store": store, "store_product_count": products.count()})

@@ -1,0 +1,109 @@
+{% load static shop %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ SITE_NAME }} — shop from local sellers{% endblock %}</title>
+  <meta name="description" content="{% block description %}{{ SITE_NAME }} is a marketplace where you buy from trusted local sellers, pay with Mobile Money, card or cash on delivery.{% endblock %}">
+  {% include "partials/favicon.html" %}
+  <link rel="stylesheet" href="{% static 'css/wanzam.css' %}">
+  <link rel="stylesheet" href="{% static 'css/storefront.css' %}">
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <a class="sr-only" href="#main">Skip to content</a>
+  <div class="topbar">
+    <div class="container">
+      {% if contact_phones %}{% include "partials/phone_ticker.html" %}{% else %}<span>Free delivery on orders over {{ FREE_SHIPPING_OVER|money }}</span>{% endif %}
+      <span class="hide-sm">{% if contact_phones %}<span class="topbar-free">Free delivery over {{ FREE_SHIPPING_OVER|money }} · </span>{% endif %}<a href="{% url 'parcels:book' %}">Send a parcel</a> · <a href="{% url 'parcels:track' %}">Track a parcel</a> · <a href="{% url 'core:sell' %}">Sell on {{ SITE_NAME }}</a> · <a href="{% url 'core:contact' %}">Help</a></span>
+    </div>
+  </div>
+
+  <header class="header">
+    <div class="container">
+      {% include "partials/logo.html" %}
+      <form class="search" action="{% url 'catalog:product_list' %}" method="get" role="search">
+        <label class="sr-only" for="q">Search products</label>
+        <input id="q" type="search" name="q" value="{{ request.GET.q }}" placeholder="Search products, brands and stores…">
+        <button class="btn btn-brand" type="submit" aria-label="Search">{% include "partials/icon.html" with name="search" %}</button>
+      </form>
+      <nav class="header-actions" aria-label="Account">
+        {% if user.is_authenticated %}
+        <details class="user-menu">
+          <summary class="icon-link">{% include "partials/icon.html" with name="user" %}<span class="label">{{ user.first_name|default:"Account" }}</span></summary>
+          <div class="menu">
+            <a href="{% url 'accounts:profile' %}">My account</a>
+            <a href="{% url 'orders:list' %}">My orders</a>
+            <a href="{% url 'parcels:list' %}">My parcels</a>
+            {% if user.rider.is_active %}<a href="{% url 'parcels:rider_jobs' %}">My deliveries</a>{% endif %}
+            {% if user.is_staff and perms.parcels.dispatch_parcel %}<a href="{% url 'parcels:dispatch' %}">Dispatch desk</a>{% endif %}
+            {% if user.store_or_none %}<a href="{% url 'stores:dashboard' %}">Vendor dashboard</a>{% else %}<a href="{% url 'stores:apply' %}">Start selling</a>{% endif %}
+            {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
+            <hr>
+            <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit">Log out</button></form>
+          </div>
+        </details>
+        {% else %}
+        <a class="icon-link" href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}">{% include "partials/icon.html" with name="user" %}<span class="label">Sign in</span></a>
+        {% endif %}
+        <a class="icon-link" href="{% url 'cart:detail' %}" aria-label="Cart, {{ cart_count }} item{{ cart_count|pluralize }}">
+          {% include "partials/icon.html" with name="cart" %}{% if cart_count %}<span class="badge-count">{{ cart_count }}</span>{% endif %}<span class="label">Cart</span>
+        </a>
+      </nav>
+    </div>
+  </header>
+  <nav class="catnav" aria-label="Categories">
+    <div class="container">
+      <a href="{% url 'catalog:product_list' %}">All products</a>
+      {% for c in nav_categories %}<a href="{{ c.get_absolute_url }}"{% if category and category.pk == c.pk %} class="active"{% endif %}>{{ c.name }}</a>{% endfor %}
+      <a href="{% url 'catalog:store_list' %}">Stores</a>
+      <a href="{% url 'parcels:landing' %}" class="nav-parcels{% if request.resolver_match.app_name == 'parcels' %} active{% endif %}">{% include "partials/icon.html" with name="truck" %} Parcels</a>
+    </div>
+  </nav>
+
+  <main id="main">
+    {% if messages %}
+    <ul class="messages container">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div>
+        {% include "partials/logo.html" %}
+        {% if site.tagline %}<p class="small" style="margin-top:.8rem">{{ site.tagline }}</p>{% endif %}
+        <div class="pay-chips"><span>MTN MoMo</span><span>Telecel Cash</span><span>AT Money</span><span>Visa</span><span>Mastercard</span><span>Cash on delivery</span></div>
+      </div>
+      <div><h4>Shop</h4><ul>
+        <li><a href="{% url 'catalog:product_list' %}">All products</a></li>
+        <li><a href="{% url 'catalog:product_list' %}?on_sale=1">Deals</a></li>
+        <li><a href="{% url 'catalog:store_list' %}">Stores</a></li>
+      </ul></div>
+      <div><h4>Sell</h4><ul>
+        <li><a href="{% url 'core:sell' %}">Become a vendor</a></li>
+        <li><a href="{% url 'parcels:landing' %}">{{ SITE_NAME }} Parcels</a></li>
+        <li><a href="{% url 'parcels:track' %}">Track a parcel</a></li>
+        <li><a href="{% url 'stores:dashboard' %}">Vendor dashboard</a></li>
+      </ul></div>
+      <div><h4>Help</h4><ul>
+        <li><a href="{% url 'orders:list' %}">Track my orders</a></li>
+        <li><a href="{% url 'core:contact' %}">Contact us</a></li>
+        <li><a href="{% url 'core:about' %}">About {{ SITE_NAME }}</a></li>
+      </ul>
+      <ul class="footer-contact">
+        {% with p=contact_phones|first %}{% if p %}<li>{% include "partials/icon.html" with name="phone" %}<a href="tel:{{ p.tel }}">{{ p.number }}</a></li>{% endif %}{% endwith %}
+        {% if site.contact_email %}<li><span aria-hidden="true">@</span><a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a></li>{% endif %}
+        {% if site.opening_hours %}<li><span aria-hidden="true">◷</span>{{ site.opening_hours }}</li>{% endif %}
+      </ul></div>
+    </div>
+    <div class="legal container">
+      <span>© {% now "Y" %} {{ SITE_NAME }}.{% if site.copyright_text %} {{ site.copyright_text }}{% endif %}</span>
+      {% if site.designed_by %}<span class="designed-by">Designed by {% if site.designed_by_url %}<a href="{{ site.designed_by_url }}" target="_blank" rel="noopener">{{ site.designed_by }}</a>{% else %}{{ site.designed_by }}{% endif %}</span>{% endif %}
+    </div>
+  </footer>
+  <script src="{% static 'js/countdown.js' %}" defer></script>
+  <script src="{% static 'js/phone-carousel.js' %}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

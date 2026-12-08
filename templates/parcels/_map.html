@@ -1,0 +1,19 @@
+{% load static %}{% if map_data %}
+<link rel="stylesheet" href="{% static 'vendor/leaflet/leaflet.css' %}">
+<div class="pc-map-wrap">
+  <div class="pc-map" id="parcel-map" role="region" aria-label="Map of the parcel's journey"></div>
+  <p class="pc-map-offline" role="status">The map pictures couldn't load right now. The route and the parcel's position are still shown.</p>
+  <div class="pc-map-legend" aria-hidden="true">
+    <span><i class="pc-key pc-key-from"></i>{{ map_data.from.label|default:"Pickup" }}</span>
+    <span><i class="pc-key pc-key-to"></i>{{ map_data.to.label|default:"Destination" }}</span>
+    {% if map_data.current %}<span><i class="pc-key pc-key-now"></i>Parcel</span>{% endif %}
+  </div>
+</div>
+<p class="pc-map-note">
+  {% if map_data.current %}<strong>{{ map_data.current.status }}</strong>{% if map_data.current.label %} · {% if map_data.delivered %}at{% else %}near{% endif %} {{ map_data.current.label }}{% endif %}.{% endif %}
+  {% if map_data.precise %}Positions come from the rider's phone when they share them, otherwise from the town name.{% else %}Positions are approximate (town level).{% endif %}
+</p>
+{{ map_data|json_script:"parcel-map-data" }}
+<script src="{% static 'vendor/leaflet/leaflet.js' %}" defer></script>
+<script src="{% static 'js/parcel-map.js' %}" defer></script>
+{% endif %}

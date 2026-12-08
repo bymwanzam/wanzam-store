@@ -1,0 +1,1 @@
+{# The square brand mark for the app header, sign-in pages and admin. Pass cls="vx-logo" or "wz-logo". #}{% if site.logo %}<span class="{{ cls }} has-image" aria-hidden="true"><img src="{{ site.logo.url }}" alt=""></span>{% else %}<span class="{{ cls }}" aria-hidden="true">{{ site.initial|default:"W" }}</span>{% endif %}

@@ -1,0 +1,8 @@
+{% autoescape off %}Order {{ order.number }} was cancelled. PLEASE DO NOT SHIP these items:
+
+{% for item in items %}- {{ item.quantity }} x {{ item.product_name }}
+{% endfor %}
+The stock has been returned to {{ store.name }} automatically.
+
+Dashboard: {{ url }}
+{% endautoescape %}

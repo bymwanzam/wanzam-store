@@ -1,0 +1,110 @@
+{% extends "accounts/_layout.html" %}{% load shop %}
+{% block page_title %}My account{% endblock %}
+{% block account %}
+<section class="vx-hero">
+  <div>
+    <p class="vx-eyebrow">{% now "l, j F Y" %}</p>
+    <h1>{% now "G" as hour %}{% if hour|add:0 < 12 %}Good morning{% elif hour|add:0 < 17 %}Good afternoon{% else %}Good evening{% endif %}, {{ user.first_name|default:"there" }}</h1>
+    <p class="vx-hero-sub">{% if order_counts.active %}You have {{ order_counts.active }} order{{ order_counts.active|pluralize }} on the way.{% else %}Welcome back. Find something you'll love today.{% endif %}</p>
+  </div>
+  <div class="vx-hero-actions">
+    <a class="vx-btn vx-btn-light" href="{% url 'parcels:book' %}">{% include "partials/icon.html" with name="box" %} Send a parcel</a>
+    <a class="vx-btn vx-btn-white" href="{% url 'catalog:product_list' %}">{% include "partials/icon.html" with name="cart" %} Continue shopping</a>
+  </div>
+</section>
+
+<section class="vx-kpis" aria-label="Your figures">
+  <a class="vx-kpi vx-kpi-pink" href="{% url 'orders:list' %}">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="list" %}</span>
+    <span class="vx-kpi-label">Orders</span>
+    <span class="vx-kpi-value">{{ order_counts.total }}</span>
+    <span class="vx-kpi-foot">{{ order_counts.delivered }} delivered</span>
+  </a>
+  <a class="vx-kpi vx-kpi-teal" href="{% url 'orders:list' %}">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="truck" %}</span>
+    <span class="vx-kpi-label">On the way</span>
+    <span class="vx-kpi-value">{{ order_counts.active }}</span>
+    <span class="vx-kpi-foot">Orders being prepared or delivered</span>
+  </a>
+  <a class="vx-kpi vx-kpi-violet" href="{% url 'parcels:list' %}?status=active">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="box" %}</span>
+    <span class="vx-kpi-label">Parcels moving</span>
+    <span class="vx-kpi-value">{{ parcels_moving }}</span>
+    <span class="vx-kpi-foot">Parcels you've sent</span>
+  </a>
+  <div class="vx-kpi vx-kpi-orange">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="shield" %}</span>
+    <span class="vx-kpi-label">Total spent</span>
+    <span class="vx-kpi-value">{{ spent|money }}</span>
+    <span class="vx-kpi-foot">Paid and delivered orders</span>
+  </div>
+</section>
+
+{% if order_counts.to_pay %}
+<section class="vx-alerts" aria-label="Needs attention">
+  <a class="vx-alert" href="{% url 'orders:list' %}">{% include "partials/icon.html" with name="shield" %}<span><b>{{ order_counts.to_pay }}</b> order{{ order_counts.to_pay|pluralize }} waiting for payment. Pay to confirm {{ order_counts.to_pay|pluralize:"it,them" }}.</span><span class="vx-arrow">→</span></a>
+</section>
+{% endif %}
+
+<section class="vx-grid-2">
+  <div class="vx-card">
+    <div class="vx-card-head"><h2>Recent orders</h2><a class="vx-link" href="{% url 'orders:list' %}">All orders →</a></div>
+    {% if recent_orders %}
+    <ul class="vx-stock">
+      {% for order in recent_orders %}
+      <li>
+        <span class="vx-thumb">{% include "partials/icon.html" with name="list" %}</span>
+        <a href="{{ order.get_absolute_url }}"><span class="vx-strong-link">{{ order.number }}</span><span class="vx-sub">{{ order.created_at|date:"j M Y" }} · {{ order.items.all|length }} item{{ order.items.all|length|pluralize }}</span></a>
+        <span class="vx-right"><strong>{{ order.total|money }}</strong><span class="vx-pill vx-pill-{{ order.status }}">{{ order.get_status_display }}</span></span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="vx-empty-mini">{% include "partials/icon.html" with name="cart" %}<span>You haven't ordered anything yet. <a class="vx-link" href="{% url 'catalog:product_list' %}">Start shopping →</a></span></div>
+    {% endif %}
+  </div>
+
+  <div class="vx-card">
+    <div class="vx-card-head"><div><h2>Your details</h2><p class="vx-muted">{{ user.email }}</p></div><a class="vx-link" href="{% url 'accounts:password_change' %}">Change password →</a></div>
+    <form method="post">{% csrf_token %}
+      {% include "partials/field.html" with field=form.first_name %}
+      {% include "partials/field.html" with field=form.last_name %}
+      {% include "partials/field.html" with field=form.phone %}
+      <button class="btn btn-brand" type="submit">Save changes</button>
+    </form>
+  </div>
+</section>
+
+<section class="vx-grid-2">
+  <div class="vx-card">
+    <div class="vx-card-head"><h2>Parcels on the move</h2><a class="vx-link" href="{% url 'parcels:list' %}">All parcels →</a></div>
+    {% if recent_parcels %}
+    <ul class="vx-stock">
+      {% for p in recent_parcels %}
+      <li>
+        <span class="vx-thumb vx-thumb-teal">{% include "partials/icon.html" with name="box" %}</span>
+        <a href="{{ p.get_absolute_url }}"><span class="vx-strong-link">{{ p.tracking_number }}</span><span class="vx-sub">To {{ p.receiver_name }}, {{ p.delivery_city }}</span></a>
+        <span class="vx-pill vx-pill-{{ p.status }}">{{ p.get_status_display }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="vx-empty-mini">{% include "partials/icon.html" with name="truck" %}<span>Nothing on the move. <a class="vx-link" href="{% url 'parcels:book' %}">Send a parcel →</a></span></div>
+    {% endif %}
+  </div>
+
+  <div class="vx-card vx-promo">
+    {% if user.store_or_none %}
+    <span class="vx-promo-icon">{% include "partials/icon.html" with name="store" %}</span>
+    <h2>{{ user.store.name }}</h2>
+    <p class="vx-muted"><span class="vx-pill vx-pill-{{ user.store.status }}">{{ user.store.get_status_display }}</span></p>
+    <a class="btn btn-brand" href="{% url 'stores:dashboard' %}">Open vendor dashboard</a>
+    {% else %}
+    <span class="vx-promo-icon">{% include "partials/icon.html" with name="store" %}</span>
+    <h2>Sell on {{ SITE_NAME }}</h2>
+    <p class="vx-muted">Open a store, list your products and reach customers across Ghana. We handle payments and delivery.</p>
+    <a class="btn btn-brand" href="{% url 'stores:apply' %}">Open a store</a>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

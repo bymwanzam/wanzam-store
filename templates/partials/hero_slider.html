@@ -1,0 +1,39 @@
+{# Home page banner slider. Works without JavaScript (shows the first banner); slider.js adds the movement. #}
+<section class="slider" data-slider data-interval="6000" aria-roledescription="carousel" aria-label="Highlights">
+  <div class="slider-track">
+    {% for b in banners %}
+    <div class="slide{% if not b.image %} no-image{% endif %}{% if not b.show_text %} image-only{% endif %}" role="group" aria-roledescription="slide"
+         aria-label="{{ forloop.counter }} of {{ banners|length }}"{% if not forloop.first %} aria-hidden="true" inert{% endif %}>
+      {% if b.image %}
+      <picture>
+        {% if b.image_mobile %}<source media="(max-width: 760px)" srcset="{{ b.image_mobile.url }}">{% endif %}
+        <img src="{{ b.image.url }}" alt="{% if not b.show_text %}{{ b.title }}{% endif %}"{% if forloop.first %} fetchpriority="high"{% else %} loading="lazy"{% endif %}>
+      </picture>
+      {% endif %}
+      {% if b.show_text %}
+      <div class="slide-copy">
+        {% if b.eyebrow %}<span class="eyebrow">{{ b.eyebrow }}</span>{% endif %}
+        {% if forloop.first %}<h1>{{ b.title }}</h1>{% else %}<h2>{{ b.title }}</h2>{% endif %}
+        {% if b.subtitle %}<p>{{ b.subtitle }}</p>{% endif %}
+        {% if b.button_url or b.second_button_url %}
+        <div class="slide-actions">
+          {% if b.button_url %}<a class="btn" href="{{ b.button_url }}">{{ b.button_text }}</a>{% endif %}
+          {% if b.second_button_url %}<a class="btn btn-ghost" href="{{ b.second_button_url }}">{{ b.second_button_text }}</a>{% endif %}
+        </div>
+        {% endif %}
+      </div>
+      {% elif b.button_url %}
+      <a class="slide-link" href="{{ b.button_url }}"><span class="sr-only">{{ b.button_text|default:b.title }}</span></a>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% if banners|length > 1 %}
+  <button class="slider-arrow prev" type="button" data-prev aria-label="Previous slide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+  <button class="slider-arrow next" type="button" data-next aria-label="Next slide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+  <div class="slider-controls">
+    <button class="slider-pause" type="button" data-pause aria-label="Pause slides"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M8 5v14M16 5v14"/><path class="i-play" d="M7 5l12 7-12 7z"/></svg></button>
+    {% for b in banners %}<button class="slider-dot" type="button" data-dot="{{ forloop.counter0 }}" aria-label="Go to slide {{ forloop.counter }}: {{ b.title }}"{% if forloop.first %} aria-current="true"{% endif %}></button>{% endfor %}
+  </div>
+  {% endif %}
+</section>

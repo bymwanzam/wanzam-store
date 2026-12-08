@@ -1,0 +1,149 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static log admin_dashboard shop %}
+
+{% block bodyclass %}{{ block.super }} dashboard wz-dashboard{% endblock %}
+{% block coltype %}colM{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+
+{% block content_title %}{% endblock %}
+
+{% block content %}
+{% admin_dashboard as d %}
+<div id="content-main" class="wz-home">
+
+  <section class="wz-hero">
+    <div>
+      <p class="wz-eyebrow">{{ d.now|date:"l, j F Y" }}</p>
+      <h1>{% now "G" as hour %}{% if hour|add:0 < 12 %}Good morning{% elif hour|add:0 < 17 %}Good afternoon{% else %}Good evening{% endif %}, {% firstof user.get_short_name user.get_username %}</h1>
+      <p class="wz-hero-sub">Here's how {{ SITE_NAME|default:"Wanzam" }} is doing today.</p>
+    </div>
+    <div class="wz-hero-actions">
+      {% if perms.core.add_banner %}<a class="wz-btn wz-btn-light" href="{% url 'admin:core_banner_add' %}">{% include "admin/_wz_icon.html" with name="plus" %} Banner</a>{% endif %}
+      {% if perms.core.change_sitesettings %}<a class="wz-btn wz-btn-light" href="{% url 'admin:core_sitesettings_changelist' %}">{% include "admin/_wz_icon.html" with name="core" %} Site settings</a>{% endif %}
+      {% if perms.catalog.add_flashsale %}<a class="wz-btn wz-btn-light" href="{% url 'admin:catalog_flashsale_add' %}">{% include "admin/_wz_icon.html" with name="bolt" %} Flash sale</a>{% endif %}
+      {% if site_url %}<a class="wz-btn wz-btn-white" href="{{ site_url }}" target="_blank" rel="noopener">{% include "admin/_wz_icon.html" with name="external" %} View shop</a>{% endif %}
+    </div>
+  </section>
+
+  <section class="wz-kpis" aria-label="Key figures">
+    {% if d.sales %}
+    <a class="wz-kpi wz-kpi-pink" href="{% url 'admin:orders_order_changelist' %}">
+      <span class="wz-kpi-icon">{% include "admin/_wz_icon.html" with name="money" %}</span>
+      <span class="wz-kpi-label">Sales today</span>
+      <span class="wz-kpi-value">{{ d.sales.today|money }}</span>
+      <span class="wz-kpi-foot">{{ d.sales.today_count }} order{{ d.sales.today_count|pluralize }}</span>
+    </a>
+    <a class="wz-kpi wz-kpi-orange" href="{% url 'admin:orders_order_changelist' %}">
+      <span class="wz-kpi-icon">{% include "admin/_wz_icon.html" with name="orders" %}</span>
+      <span class="wz-kpi-label">Last 30 days</span>
+      <span class="wz-kpi-value">{{ d.sales.month|money }}</span>
+      <span class="wz-kpi-foot">{{ d.sales.month_count }} orders · {{ d.sales.commission|money }} commission</span>
+    </a>
+    <a class="wz-kpi wz-kpi-teal" href="{% url 'admin:orders_order_changelist' %}?status__exact=pending">
+      <span class="wz-kpi-icon">{% include "admin/_wz_icon.html" with name="clock" %}</span>
+      <span class="wz-kpi-label">Orders to fulfil</span>
+      <span class="wz-kpi-value">{{ d.sales.to_fulfil }}</span>
+      <span class="wz-kpi-foot">Pending or processing</span>
+    </a>
+    {% endif %}
+    {% if d.parcels %}
+    <a class="wz-kpi wz-kpi-violet" href="{% url 'admin:parcels_parcel_changelist' %}?status__exact=booked">
+      <span class="wz-kpi-icon">{% include "admin/_wz_icon.html" with name="parcels" %}</span>
+      <span class="wz-kpi-label">Parcels to dispatch</span>
+      <span class="wz-kpi-value">{{ d.parcels.to_dispatch }}</span>
+      <span class="wz-kpi-foot">{{ d.parcels.on_road }} on the road{% if d.parcels.problems %} · <b class="wz-bad">{{ d.parcels.problems }} failed attempt{{ d.parcels.problems|pluralize }}</b>{% endif %}</span>
+    </a>
+    {% endif %}
+  </section>
+
+  {% if d.stores_pending or d.low_stock or d.payments_waiting %}
+  <section class="wz-alerts" aria-label="Needs attention">
+    {% if d.stores_pending %}<a class="wz-alert" href="{% url 'admin:stores_store_changelist' %}?status__exact=pending">{% include "admin/_wz_icon.html" with name="stores" %}<span><b>{{ d.stores_pending }}</b> store application{{ d.stores_pending|pluralize }} waiting for review</span><span class="wz-arrow">→</span></a>{% endif %}
+    {% if d.low_stock %}<a class="wz-alert" href="{% url 'admin:catalog_product_changelist' %}?o=5">{% include "admin/_wz_icon.html" with name="alert" %}<span><b>{{ d.low_stock }}</b> product{{ d.low_stock|pluralize }} with 3 or fewer left</span><span class="wz-arrow">→</span></a>{% endif %}
+    {% if d.payments_waiting %}<a class="wz-alert" href="{% url 'admin:payments_payment_changelist' %}?status__exact=initialized">{% include "admin/_wz_icon.html" with name="payments" %}<span><b>{{ d.payments_waiting }}</b> online payment{{ d.payments_waiting|pluralize }} waiting for PaySwitch</span><span class="wz-arrow">→</span></a>{% endif %}
+  </section>
+  {% endif %}
+
+  {% if d.sales %}
+  <section class="wz-grid-2">
+    <div class="wz-card">
+      <div class="wz-card-head">
+        <div><h2>Sales, last 14 days</h2><p class="wz-muted">{{ d.sales.chart_total|money }} in total · today in pink</p></div>
+        {% if d.flash_live %}<a class="wz-chip wz-chip-hot" href="{% url 'admin:catalog_flashsale_changelist' %}">{% include "admin/_wz_icon.html" with name="bolt" %} {{ d.flash_live }} flash sale{{ d.flash_live|pluralize }} live</a>{% endif %}
+      </div>
+      <div class="wz-chart" role="img" aria-label="Daily sales for the last 14 days">
+        {% for day in d.sales.chart %}
+        <div class="wz-bar-col" title="{{ day.date|date:'D j M' }}: {{ day.total|money }} ({{ day.count }} order{{ day.count|pluralize }})">
+          <div class="wz-bar-track"><div class="wz-bar{% if forloop.last %} wz-bar-today{% endif %}" style="height:{{ day.height }}%"></div></div>
+          <span class="wz-bar-label{% if forloop.last %} is-today{% endif %}">{{ day.date|date:"j" }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="wz-card">
+      <div class="wz-card-head"><h2>Latest orders</h2><a class="wz-link" href="{% url 'admin:orders_order_changelist' %}">All orders →</a></div>
+      {% if d.sales.recent %}
+      <ul class="wz-orders">
+        {% for o in d.sales.recent %}
+        <li>
+          <span class="wz-avatar wz-avatar-sm" aria-hidden="true">{{ o.full_name|initials }}</span>
+          <a href="{% url 'admin:orders_order_change' o.pk %}"><b>{{ o.number }}</b><span class="wz-muted">{{ o.full_name }} · {{ o.created_at|timesince }} ago</span></a>
+          <span class="wz-amount">{{ o.total|money }}<span class="wz-pill wz-pill-{{ o.status }}">{{ o.get_status_display }}</span></span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="wz-muted">No orders yet.</p>{% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="wz-apps" aria-label="Manage">
+    <h2 class="wz-section-title">Manage</h2>
+    {% if app_list %}
+    <div class="wz-app-grid">
+      {% for app in app_list %}
+      <div class="wz-card wz-app wz-app-{{ app.app_label }}">
+        <a class="wz-app-head" href="{{ app.app_url }}">
+          <span class="wz-app-icon">{% include "admin/_wz_icon.html" with name=app.app_label %}</span>
+          <h3>{{ app.name }}</h3>
+        </a>
+        <ul>
+          {% for model in app.models %}
+          <li>
+            {% if model.admin_url %}<a href="{{ model.admin_url }}">{{ model.name }}</a>{% else %}<span>{{ model.name }}</span>{% endif %}
+            {% if model.add_url %}<a class="wz-add" href="{{ model.add_url }}" title="{% blocktranslate with name=model.name %}Add {{ name }}{% endblocktranslate %}" aria-label="{% blocktranslate with name=model.name %}Add {{ name }}{% endblocktranslate %}">+</a>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p>{% translate "You don’t have permission to view or edit anything." %}</p>
+    {% endif %}
+  </section>
+
+  <section class="wz-card wz-activity">
+    <div class="wz-card-head"><h2>{% translate 'Recent actions' %}</h2><span class="wz-muted">Your last 8 changes</span></div>
+    {% get_admin_log 8 as admin_log for_user user %}
+    {% if not admin_log %}
+    <p class="wz-muted">{% translate 'None available' %}</p>
+    {% else %}
+    <ul class="wz-timeline">
+      {% for entry in admin_log %}
+      <li class="{% if entry.is_addition %}is-add{% elif entry.is_change %}is-change{% else %}is-delete{% endif %}">
+        <span class="wz-dot" aria-hidden="true"></span>
+        <span class="visually-hidden">{% if entry.is_addition %}{% translate 'Added:' %}{% elif entry.is_change %}{% translate 'Changed:' %}{% elif entry.is_deletion %}{% translate 'Deleted:' %}{% endif %}</span>
+        {% if entry.is_deletion or not entry.get_admin_url %}<span>{{ entry.object_repr }}</span>{% else %}<a href="{{ entry.get_admin_url }}">{{ entry.object_repr }}</a>{% endif %}
+        <span class="wz-muted">{% if entry.content_type %}{% filter capfirst %}{{ entry.content_type.name }}{% endfilter %}{% endif %} · {{ entry.action_time|timesince }} ago</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block sidebar %}{% endblock %}

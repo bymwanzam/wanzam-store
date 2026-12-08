@@ -1,0 +1,143 @@
+{% extends "base.html" %}{% load static shop %}
+{% block title %}{% if order %}Ship order {{ order.number }}{% else %}Send a parcel{% endif %} · {{ SITE_NAME }} Parcels{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/parcels.css' %}">{% endblock %}
+{% block body_class %}catalog parcels{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="sx-hero pc-hero-teal">
+    <div class="sx-hero-text">
+      <nav class="sx-crumbs" aria-label="Breadcrumb">{% if order %}<a href="{% url 'stores:order_detail' order.number %}">Order {{ order.number }}</a>{% else %}<a href="{% url 'parcels:landing' %}">Parcels</a>{% endif %} <span>›</span> <span aria-current="page">{% if order %}Ship with {{ SITE_NAME }} Parcels{% else %}Send a parcel{% endif %}</span></nav>
+      <h1>{% if order %}Ship order {{ order.number }}{% else %}Send a parcel{% endif %}</h1>
+      <p>{% if order %}Delivery is covered by the order, so there's nothing to pay. Check the pickup details and the parcel size, then book.{% else %}Fill in the details and you'll see the price update as you go.{% endif %}</p>
+    </div>
+    <ol class="pc-mini-steps" aria-label="Booking steps"><li>Collection</li><li>Delivery</li><li>Parcel</li>{% if form.payment_method %}<li>Payment</li>{% endif %}</ol>
+  </section>
+
+  <form method="post" class="two-col pc-book" id="booking" novalidate data-quote-url="{% url 'parcels:quote_json' %}" data-symbol="{{ CURRENCY_SYMBOL }}">{% csrf_token %}
+    <div>
+      {% if form.errors %}<ul class="messages" style="margin-top:0"><li class="error">Please check the highlighted fields below.</li></ul>{% endif %}
+
+      <div class="sx-card sx-panel">
+        <div class="pc-section-title"><span class="pc-num">1</span><h2>Collection</h2></div>
+        <div class="form-grid">
+          {% include "partials/field.html" with field=form.sender_name %}
+          {% include "partials/field.html" with field=form.sender_phone %}
+          {% include "partials/field.html" with field=form.sender_email span=1 %}
+        </div>
+        <div class="radio-cards cols-2" style="margin-bottom:1rem">
+          {% for radio in form.pickup_method %}
+          <label for="{{ radio.id_for_label }}">{{ radio.tag }} <span><strong>{{ radio.choice_label }}</strong><br><span class="small muted">{% if radio.data.value == "pickup" %}A rider calls you and collects it (+{{ pickup_fee|money }}).{% else %}Free. Bring it to one of our hubs.{% endif %}</span></span></label>
+          {% endfor %}
+        </div>
+        <div class="form-grid" data-show-for="pickup">
+          {% include "partials/field.html" with field=form.pickup_address span=1 %}
+          {% include "partials/field.html" with field=form.pickup_city %}
+          {% include "partials/field.html" with field=form.pickup_region %}
+        </div>
+        <div data-show-for="dropoff">{% include "partials/field.html" with field=form.dropoff_hub %}</div>
+      </div>
+
+      <div class="sx-card sx-panel">
+        <div class="pc-section-title"><span class="pc-num">2</span><h2>Delivery</h2></div>
+        <div class="form-grid">
+          {% include "partials/field.html" with field=form.receiver_name %}
+          {% include "partials/field.html" with field=form.receiver_phone %}
+          {% include "partials/field.html" with field=form.delivery_address span=1 %}
+          {% include "partials/field.html" with field=form.delivery_city %}
+          {% include "partials/field.html" with field=form.delivery_region %}
+          {% include "partials/field.html" with field=form.receiver_email %}
+          {% include "partials/field.html" with field=form.instructions %}
+        </div>
+      </div>
+
+      <div class="sx-card sx-panel">
+        <div class="pc-section-title"><span class="pc-num">3</span><h2>The parcel</h2></div>
+        {% include "partials/field.html" with field=form.description %}
+        <label>Size</label>
+        <div class="radio-cards cols-4" style="margin-bottom:1rem">
+          {% for radio in form.size %}<label for="{{ radio.id_for_label }}">{{ radio.tag }} <span class="small">{{ radio.choice_label }}</span></label>{% endfor %}
+        </div>
+        <div class="form-grid">
+          {% include "partials/field.html" with field=form.weight_kg %}
+          {% include "partials/field.html" with field=form.declared_value %}
+          {% include "partials/field.html" with field=form.fragile %}
+          {% include "partials/field.html" with field=form.insured %}
+        </div>
+      </div>
+
+      {% if form.payment_method %}
+      <div class="sx-card sx-panel">
+        <div class="pc-section-title"><span class="pc-num">4</span><h2>Payment</h2></div>
+        <div class="radio-cards">
+          {% for radio in form.payment_method %}
+          <label for="{{ radio.id_for_label }}">{{ radio.tag }} <span><strong>{{ radio.choice_label }}</strong><br><span class="small muted">{% if radio.data.value == "online" %}MTN MoMo, Telecel Cash, AT Money or card, through PaySwitch. Booked as soon as it's paid.{% elif radio.data.value == "cash_sender" %}Pay the rider at pickup, or pay at the hub.{% else %}The receiver pays the rider when the parcel arrives. We'll tell them the amount.{% endif %}</span></span></label>
+          {% endfor %}
+        </div>
+        {% if form.payment_method.errors %}<ul class="errors">{% for e in form.payment_method.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+
+    <aside class="sx-card summary sticky-summary pc-summary" aria-live="polite">
+      <div class="pc-summary-head"><span class="sx-eyebrow sx-eyebrow-light">Live price</span><h2>Your price</h2></div>
+      {% if order %}
+      <p class="small"><strong>Items:</strong></p>
+      <ul class="small" style="margin:-.6rem 0 1rem;padding-left:1.1rem">{% for i in items %}<li>{{ i.quantity }} × {{ i.product_name }}</li>{% endfor %}</ul>
+      {% endif %}
+      <p class="small muted" data-q="route">Fill in where it's going to see the price.</p>
+      <dl>
+        <dt>Delivery</dt><dd data-q="delivery_fee">–</dd>
+        <dt>Pickup</dt><dd data-q="pickup_fee">–</dd>
+        <dt>Insurance</dt><dd data-q="insurance_fee">–</dd>
+        <dt class="grand">Total</dt><dd class="grand" data-q="total">–</dd>
+      </dl>
+      {% if order %}<p class="note">Covered by order {{ order.number }}. You pay nothing.</p>{% endif %}
+      <div class="field">{% include "partials/field.html" with field=form.no_prohibited_items %}</div>
+      <button class="btn btn-brand btn-block pc-btn" type="submit">{% if order %}Book pickup{% else %}Book parcel{% endif %}</button>
+      <p class="small muted" style="margin:.7rem 0 0">Prices are checked again when you book. We may adjust them if the weight at collection is very different.</p>
+    </aside>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const form = document.getElementById("booking");
+  const symbol = form.dataset.symbol;
+  const out = (k) => form.querySelector(`[data-q="${k}"]`);
+  const money = (v) => `${symbol} ${Number(v).toLocaleString("en", {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+
+  function showPickupFields() {
+    const method = (form.querySelector('input[name="pickup_method"]:checked') || {}).value;
+    form.querySelectorAll("[data-show-for]").forEach((el) => { el.hidden = el.dataset.showFor !== method; });
+  }
+
+  let timer, seq = 0;
+  async function updatePrice() {
+    const params = new URLSearchParams();
+    for (const [k, v] of new FormData(form)) if (k !== "csrfmiddlewaretoken" && typeof v === "string") params.append(k, v);
+    const mine = ++seq;
+    try {
+      const resp = await fetch(`${form.dataset.quoteUrl}?${params}`, {headers: {Accept: "application/json"}});
+      const data = await resp.json();
+      if (mine !== seq) return;  // a newer request is on its way
+      if (!data.ok) {
+        out("route").textContent = "Fill in where it's going, the size and the weight to see the price.";
+        ["delivery_fee", "pickup_fee", "insurance_fee", "total"].forEach((k) => out(k).textContent = "–");
+        return;
+      }
+      out("route").textContent = `${data.route_label} · ${data.eta} · charged as ${data.charged_weight_kg} kg`;
+      out("delivery_fee").textContent = money(data.delivery_fee);
+      out("pickup_fee").textContent = Number(data.pickup_fee) ? money(data.pickup_fee) : "Free";
+      out("insurance_fee").textContent = Number(data.insurance_fee) ? money(data.insurance_fee) : "None";
+      out("total").textContent = money(data.total);
+    } catch (e) { /* offline: the price is shown again after booking */ }
+  }
+
+  form.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(updatePrice, 300); });
+  form.addEventListener("change", () => { showPickupFields(); updatePrice(); });
+  showPickupFields();
+  updatePrice();
+})();
+</script>
+{% endblock %}

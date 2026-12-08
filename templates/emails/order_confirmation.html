@@ -1,0 +1,15 @@
+{% extends "emails/_layout.html" %}{% load shop %}
+{% block body %}
+<h1 style="font-size:22px;margin:0 0 8px">{% if paid %}Payment received, thank you!{% else %}Thank you for your order!{% endif %}</h1>
+<p style="margin:0 0 12px;color:#3d414a">Hi {{ order.full_name }}, your order <strong>{{ order.number }}</strong> is confirmed.
+{% if paid %}We received your payment of <strong>{{ order.total|money }}</strong>.{% else %}Please have <strong>{{ order.total|money }}</strong> ready in cash when it arrives.{% endif %}
+The sellers will now prepare your items, and we'll email you when they're on the way.</p>
+{% include "emails/_items.html" with items=order.items.all show_store=True %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px">
+  <tr><td style="color:#6b7079;padding:2px 0">Subtotal</td><td style="text-align:right">{{ order.subtotal|money }}</td></tr>
+  <tr><td style="color:#6b7079;padding:2px 0">Delivery</td><td style="text-align:right">{% if order.shipping %}{{ order.shipping|money }}{% else %}Free{% endif %}</td></tr>
+  <tr><td style="font-weight:800;padding-top:6px">Total</td><td style="text-align:right;font-weight:800;padding-top:6px">{{ order.total|money }}</td></tr>
+</table>
+<p style="margin:16px 0 0;font-size:14px;color:#3d414a"><strong>Delivering to:</strong><br>{{ order.full_name }}, {{ order.address }}, {{ order.city }}{% if order.region %}, {{ order.region }}{% endif %}<br>{{ order.phone }}</p>
+{% include "emails/_button.html" with label="View your order" %}
+{% endblock %}

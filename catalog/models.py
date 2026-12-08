@@ -1,0 +1,214 @@
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.db.models import Avg
+from django.urls import reverse
+from django.utils import timezone
+
+from stores.models import Store, unique_slug
+
+
+class Category(models.Model):
+    name = models.CharField(max_length=80)
+    slug = models.SlugField(max_length=60, unique=True, blank=True)
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.CASCADE, related_name="children")
+    description = models.CharField(max_length=200, blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "name"]
+        verbose_name_plural = "categories"
+
+    def __str__(self):
+        return f"{self.parent} › {self.name}" if self.parent_id else self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = unique_slug(Category, self.name, self.pk)
+        super().save(*args, **kwargs)
+
+    def get_absolute_url(self):
+        return reverse("catalog:category", args=[self.slug])
+
+    def descendant_ids(self):
+        ids, frontier = [self.pk], [self.pk]
+        while frontier:
+            frontier = list(Category.objects.filter(parent_id__in=frontier).values_list("pk", flat=True))
+            ids += frontier
+        return ids
+
+
+class ProductQuerySet(models.QuerySet):
+    def visible(self):
+        """Products customers may see: listed, from an approved store."""
+        return self.filter(is_active=True, store__status=Store.Status.APPROVED)
+
+
+class Product(models.Model):
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="products")
+    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
+    name = models.CharField(max_length=150)
+    slug = models.SlugField(max_length=80, unique=True, blank=True)
+    short_description = models.CharField(max_length=200, blank=True)
+    description = models.TextField(blank=True)
+    price = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    compare_at_price = models.DecimalField(
+        "price before discount", max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Optional. Shown crossed out when higher than the price.",
+    )
+    stock = models.PositiveIntegerField(default=0)
+    image = models.ImageField(upload_to="products/", blank=True)
+    is_active = models.BooleanField("listed", default=True)
+    is_featured = models.BooleanField(default=False, help_text="Shown on the home page (set by admins).")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    objects = ProductQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["is_active", "-created_at"])]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = unique_slug(Product, self.name, self.pk, max_length=80)
+        super().save(*args, **kwargs)
+
+    def get_absolute_url(self):
+        return reverse("catalog:product_detail", args=[self.slug])
+
+    @property
+    def in_stock(self):
+        return self.stock > 0
+
+    # ---- Prices: a live flash sale beats the normal price --------------------------
+
+    @property
+    def flash_sale(self):
+        """The flash sale running right now with units left, or None. Cached per object; see FlashSale.attach."""
+        if "_flash_sale" not in self.__dict__:
+            self._flash_sale = FlashSale.objects.live().filter(product=self).first()
+        return self._flash_sale
+
+    @property
+    def current_price(self):
+        return self.flash_sale.sale_price if self.flash_sale else self.price
+
+    @property
+    def was_price(self):
+        """The higher price to show crossed out, if any."""
+        if self.flash_sale:
+            return self.price  # flash discounts are always measured against today's normal price
+        return self.compare_at_price if self.compare_at_price and self.compare_at_price > self.price else None
+
+    @property
+    def on_sale(self):
+        return self.was_price is not None
+
+    @property
+    def discount_percent(self):
+        if not self.on_sale:
+            return 0
+        return int(round((1 - self.current_price / self.was_price) * 100))
+
+    def rating(self):
+        return self.reviews.aggregate(avg=Avg("rating"))["avg"]
+
+
+class FlashSaleQuerySet(models.QuerySet):
+    def live(self, now=None):
+        """Running now, switched on, and not sold out."""
+        now = now or timezone.now()
+        return self.filter(is_active=True, starts_at__lte=now, ends_at__gt=now, sold__lt=models.F("quantity"))
+
+    def upcoming(self, now=None):
+        return self.filter(is_active=True, starts_at__gt=now or timezone.now())
+
+
+class FlashSale(models.Model):
+    """A product sold at a lower price for a limited time and a limited number of units."""
+
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="flash_sales")
+    sale_price = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    starts_at = models.DateTimeField(default=timezone.now)
+    ends_at = models.DateTimeField()
+    quantity = models.PositiveIntegerField("units at this price", validators=[MinValueValidator(1)])
+    sold = models.PositiveIntegerField(default=0, help_text="Counted automatically at checkout.")
+    is_active = models.BooleanField("switched on", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = FlashSaleQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["ends_at"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(ends_at__gt=models.F("starts_at")), name="flash_sale_ends_after_start"),
+        ]
+
+    def __str__(self):
+        return f"{self.product} at {self.sale_price}"
+
+    def clean(self):
+        if self.ends_at and self.starts_at and self.ends_at <= self.starts_at:
+            raise ValidationError({"ends_at": "The sale must end after it starts."})
+        if self.product_id and self.sale_price and self.sale_price >= self.product.price:
+            raise ValidationError({"sale_price": f"Must be lower than the normal price ({self.product.price})."})
+        if self.product_id and self.starts_at and self.ends_at and self.is_active:
+            overlap = FlashSale.objects.filter(
+                product_id=self.product_id, is_active=True, starts_at__lt=self.ends_at, ends_at__gt=self.starts_at
+            ).exclude(pk=self.pk)
+            if overlap.exists():
+                raise ValidationError("This product already has a flash sale at that time.")
+
+    @property
+    def remaining(self):
+        return max(0, self.quantity - self.sold)
+
+    @property
+    def percent_sold(self):
+        return min(100, round(self.sold * 100 / self.quantity)) if self.quantity else 100
+
+    @property
+    def percent_off(self):
+        return int(round((1 - self.sale_price / self.product.price) * 100))
+
+    @staticmethod
+    def attach(products):
+        """Look up live sales for many products in one query (instead of one per product card)."""
+        products = list(products)
+        live = {f.product_id: f for f in FlashSale.objects.live().filter(product__in=products)}
+        for p in products:
+            p._flash_sale = live.get(p.pk)
+            if p._flash_sale:
+                p._flash_sale.product = p
+        return products
+
+
+class ProductImage(models.Model):
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="gallery")
+    image = models.ImageField(upload_to="products/gallery/")
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "pk"]
+
+
+class Review(models.Model):
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="reviews")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reviews")
+    rating = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
+    comment = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["product", "user"], name="one_review_per_user")]
+
+    def __str__(self):
+        return f"{self.rating}★ {self.product} by {self.user}"

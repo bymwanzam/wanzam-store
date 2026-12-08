@@ -1,0 +1,8 @@
+{% load shop %}{% autoescape off %}New order {{ order.number }}
+{{ order.full_name }} ({{ order.email }}, {{ order.phone }}), {{ order.city }}
+{{ order.get_payment_method_display }}{% if paid %}, paid{% endif %} - total {{ order.total|money }}
+
+{% for item in order.items.all %}- {{ item.quantity }} x {{ item.product_name }} ({{ item.store.name }}): {{ item.line_total|money }}
+{% endfor %}
+Admin: {{ url }}
+{% endautoescape %}

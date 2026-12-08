@@ -1,0 +1,9 @@
+{% extends "emails/_layout.html" %}{% load shop %}
+{% block body %}
+<h1 style="font-size:22px;margin:0 0 8px">Order {{ order.number }} was cancelled</h1>
+<p style="margin:0 0 12px;color:#3d414a">Hi {{ order.full_name }},
+{% if by_customer %}as you requested, we cancelled your order.{% else %}we're sorry, but your order had to be cancelled.{% endif %}
+{% if order.is_paid %}Your payment of <strong>{{ order.total|money }}</strong> will be refunded.{% else %}You have not been charged.{% endif %}</p>
+{% include "emails/_items.html" with items=order.items.all show_store=True %}
+{% include "emails/_button.html" with label="View order" %}
+{% endblock %}

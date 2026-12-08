@@ -1,0 +1,156 @@
+{% extends "base.html" %}{% load shop %}
+{% block title %}{{ product.name }} · {{ SITE_NAME }}{% endblock %}
+{% block description %}{{ product.short_description|default:product.name }}{% endblock %}
+{% block body_class %}catalog{% endblock %}
+{% block content %}
+<div class="container">
+  <nav class="sx-crumbs sx-crumbs-light" aria-label="Breadcrumb">
+    <a href="{% url 'core:home' %}">Home</a> <span>›</span>
+    {% if product.category.parent %}<a href="{{ product.category.parent.get_absolute_url }}">{{ product.category.parent.name }}</a> <span>›</span>{% endif %}
+    <a href="{{ product.category.get_absolute_url }}">{{ product.category.name }}</a> <span>›</span>
+    <span aria-current="page">{{ product.name }}</span>
+  </nav>
+
+  <div class="product-page">
+    <div class="sx-gallery">
+      <div class="gallery-main">
+        {% if product.on_sale %}<span class="tag">-{{ product.discount_percent }}%</span>{% endif %}
+        {% if product.image %}<img id="main-img" src="{{ product.image.url }}" alt="{{ product.name }}">{% else %}<span class="no-img" style="font-size:5rem">{{ product.name|first|upper }}</span>{% endif %}
+      </div>
+      {% if product.gallery.all %}
+      <div class="thumbs">
+        {% if product.image %}<button type="button" class="active" aria-label="Show main photo"><img src="{{ product.image.url }}" alt=""></button>{% endif %}
+        {% for g in product.gallery.all %}<button type="button" aria-label="Show photo {{ forloop.counter|add:1 }}"><img src="{{ g.image.url }}" alt=""></button>{% endfor %}
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="product-info">
+      <div class="sx-card sx-buy">
+        <a href="{{ product.store.get_absolute_url }}" class="sx-store-link">{{ product.store.name }}</a>
+        <h1>{{ product.name }}</h1>
+        {% if rating_count %}<p class="sx-rating">{% include "partials/stars.html" with value=rating_avg %} <a href="#reviews">{{ rating_avg|floatformat:1 }} · {{ rating_count }} review{{ rating_count|pluralize }}</a></p>{% endif %}
+
+        {% with sale=product.flash_sale %}{% if sale %}
+        <div class="flash-strip">
+          <span class="flash-title">⚡ Flash sale</span>
+          <span>Ends in <strong data-countdown="{{ sale.ends_at|date:'c' }}">{{ sale.ends_at|timeuntil }}</strong></span>
+        </div>
+        {% endif %}{% endwith %}
+
+        <div class="price"><span class="now">{{ product.current_price|money }}</span>{% if product.on_sale %}<span class="was">{{ product.was_price|money }}</span><span class="sx-save">Save {{ product.discount_percent }}%</span>{% endif %}</div>
+        {% with sale=product.flash_sale %}{% if sale %}
+        <div class="flash-progress sx-flash-progress"><span style="width:{{ sale.percent_sold }}%"></span></div>
+        <p class="small muted" style="margin:.35rem 0 0">{{ sale.sold }} sold · only {{ sale.remaining }} left at this price</p>
+        {% endif %}{% endwith %}
+
+        {% if product.short_description %}<p class="prose sx-lead">{{ product.short_description }}</p>{% endif %}
+
+        {% if product.stock == 0 %}<p class="stock out"><span></span>Sold out</p>
+        {% elif product.stock <= 5 %}<p class="stock low"><span></span>Only {{ product.stock }} left, order soon</p>
+        {% else %}<p class="stock in"><span></span>In stock</p>{% endif %}
+
+        {% if product.in_stock %}
+        <form method="post" action="{% url 'cart:add' product.pk %}" class="buy-row">{% csrf_token %}
+          <div class="qty">
+            <button type="button" aria-label="Fewer" onclick="this.nextElementSibling.stepDown()">−</button>
+            <input type="number" name="quantity" value="1" min="1" max="{{ product.stock }}" aria-label="Quantity">
+            <button type="button" aria-label="More" onclick="this.previousElementSibling.stepUp()">+</button>
+          </div>
+          <button class="btn btn-brand sx-add" type="submit">{% include "partials/icon.html" with name="cart" %} Add to cart</button>
+          <button class="btn sx-buy-now" type="submit" name="buy_now" value="1">Buy now</button>
+        </form>
+        {% else %}
+        <a class="btn btn-ghost btn-block" href="{{ product.category.get_absolute_url }}">See similar products</a>
+        {% endif %}
+
+        <ul class="sx-assure">
+          <li><span class="perk-icon" style="--k:#ec407a">{% include "partials/icon.html" with name="truck" %}</span><div><strong>Delivery across Ghana</strong><span>Free over {{ FREE_SHIPPING_OVER|money }}</span></div></li>
+          <li><span class="perk-icon" style="--k:#ff8a00">{% include "partials/icon.html" with name="phone" %}</span><div><strong>Pay your way</strong><span>MoMo, card or cash on delivery</span></div></li>
+          <li><span class="perk-icon" style="--k:#00a9c0">{% include "partials/icon.html" with name="shield" %}</span><div><strong>Secure checkout</strong><span>Payments through PaySwitch</span></div></li>
+        </ul>
+      </div>
+
+      <a class="sx-card sold-by" href="{{ product.store.get_absolute_url }}">
+        <span class="avatar">{% if product.store.logo %}<img src="{{ product.store.logo.url }}" alt="">{% else %}{{ product.store.initials }}{% endif %}</span>
+        <span><span class="small muted">Sold by</span><br><strong>{{ product.store.name }}</strong>{% if product.store.city %} <span class="muted small">· {{ product.store.city }}</span>{% endif %}</span>
+        <span class="sx-visit">Visit store →</span>
+      </a>
+    </div>
+  </div>
+
+  <div class="sx-detail-grid">
+    {% if product.description %}
+    <section class="sx-card sx-panel">
+      <div class="sx-panel-head"><span class="sx-eyebrow">About this item</span><h2>Product details</h2></div>
+      <div class="prose">{{ product.description|linebreaks }}</div>
+    </section>
+    {% endif %}
+
+    <section class="sx-card sx-panel" id="reviews">
+      <div class="sx-panel-head"><span class="sx-eyebrow">What buyers say</span><h2>Reviews {% if rating_count %}<span class="muted" style="font-weight:500">({{ rating_count }})</span>{% endif %}</h2></div>
+      {% if rating_count %}
+      <div class="sx-rating-summary">
+        <div class="sx-rating-big"><strong>{{ rating_avg|floatformat:1 }}</strong>{% include "partials/stars.html" with value=rating_avg %}<span class="muted small">{{ rating_count }} review{{ rating_count|pluralize }}</span></div>
+        <ul class="sx-bars">
+          {% for star, count, percent in rating_bars %}
+          <li><span>{{ star }} ★</span><span class="sx-bar"><span style="width:{{ percent }}%"></span></span><span class="muted">{{ count }}</span></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+
+      {% if user.is_authenticated %}
+        {% if user != product.store.owner %}
+        <form method="post" action="{% url 'catalog:review_submit' product.slug %}" class="sx-review-form">{% csrf_token %}
+          <label>{% if user_review %}Update your review{% else %}Write a review{% endif %}</label>
+          <div class="star-input">
+            {% for value, label in review_form.fields.rating.choices %}
+            <input type="radio" id="star{{ value }}" name="rating" value="{{ value }}"{% if review_form.initial.rating == value or user_review.rating == value %} checked{% endif %} required>
+            <label for="star{{ value }}" title="{{ label }}">★</label>
+            {% endfor %}
+          </div>
+          <div class="field" style="margin-top:.5rem">{{ review_form.comment }}</div>
+          <button class="btn btn-brand btn-sm" type="submit">Submit review</button>
+        </form>
+        {% endif %}
+      {% else %}
+        <p class="sx-signin-note"><a href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}%23reviews">Sign in</a> to write a review.</p>
+      {% endif %}
+
+      {% for r in reviews %}
+      <div class="review">
+        <span class="sx-reviewer" aria-hidden="true">{{ r.user.first_name|default:"C"|first|upper }}</span>
+        <div>
+          <p class="sx-review-meta"><strong>{{ r.user.first_name|default:"Customer" }}</strong> <span class="muted small">· {{ r.created_at|date:"j M Y" }}</span></p>
+          {% include "partials/stars.html" with value=r.rating %}
+          {% if r.comment %}<p style="margin:.4rem 0 0">{{ r.comment }}</p>{% endif %}
+        </div>
+      </div>
+      {% empty %}
+      <p class="muted" style="margin:0">No reviews yet. Be the first to share what you think.</p>
+      {% endfor %}
+    </section>
+  </div>
+
+  {% if related %}
+  <section class="section">
+    <div class="section-head"><div><span class="sx-eyebrow">More in {{ product.category.name }}</span><h2>You may also like</h2></div><a href="{{ product.category.get_absolute_url }}">See all →</a></div>
+    <div class="grid">{% for product in related %}{% include "partials/product_card.html" %}{% endfor %}</div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Gallery: click a thumbnail to show it large.
+  document.querySelectorAll(".sx-gallery .thumbs button").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var main = document.getElementById("main-img");
+      if (main) main.src = button.querySelector("img").src;
+      document.querySelectorAll(".sx-gallery .thumbs button").forEach(function (b) { b.classList.toggle("active", b === button); });
+    });
+  });
+</script>
+{% endblock %}

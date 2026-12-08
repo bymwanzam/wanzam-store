@@ -1,0 +1,35 @@
+{% extends "app_base.html" %}
+{% block title %}{% block page_title %}My account{% endblock %} · {{ SITE_NAME }}{% endblock %}
+{% block badge %}Account{% endblock %}
+{% block home_url %}{% url 'accounts:profile' %}{% endblock %}
+{% block nav_label %}My account{% endblock %}
+
+{% block top_links %}
+<a href="{% url 'core:home' %}">Shop</a>
+<a href="{% url 'cart:detail' %}">Cart{% if cart_count %} <span class="vx-count">{{ cart_count }}</span>{% endif %}</a>
+{% endblock %}
+
+{% block nav %}
+<div class="vx-store">
+  <span class="vx-store-logo vx-user-logo">{{ user.first_name|default:user.email|slice:":1"|upper }}{{ user.last_name|slice:":1"|upper }}</span>
+  <span class="vx-store-name"><strong>{% firstof user.get_full_name user.email %}</strong><span>{{ user.email }}</span></span>
+</div>
+{% with app=request.resolver_match.app_name u=request.resolver_match.url_name %}
+<p class="vx-nav-label">Shopping</p>
+<a href="{% url 'accounts:profile' %}"{% if app == "accounts" and u == "profile" %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="grid" %} Overview</a>
+<a href="{% url 'orders:list' %}"{% if app == "orders" %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="list" %} My orders</a>
+<a href="{% url 'cart:detail' %}">{% include "partials/icon.html" with name="cart" %} Cart{% if cart_count %} <span class="vx-count">{{ cart_count }}</span>{% endif %}</a>
+<p class="vx-nav-label">Parcels</p>
+<a href="{% url 'parcels:list' %}"{% if app == "parcels" %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="box" %} My parcels</a>
+<a href="{% url 'parcels:book' %}">{% include "partials/icon.html" with name="plus" %} Send a parcel</a>
+<a href="{% url 'parcels:track' %}">{% include "partials/icon.html" with name="truck" %} Track a parcel</a>
+<p class="vx-nav-label">Settings</p>
+<a href="{% url 'accounts:password_change' %}"{% if "password" in u %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="shield" %} Password</a>
+{% if user.store_or_none %}<a href="{% url 'stores:dashboard' %}">{% include "partials/icon.html" with name="store" %} Vendor dashboard</a>
+{% else %}<a href="{% url 'stores:apply' %}">{% include "partials/icon.html" with name="store" %} Start selling</a>{% endif %}
+{% if user.rider.is_active %}<a href="{% url 'parcels:rider_jobs' %}">{% include "partials/icon.html" with name="truck" %} My deliveries</a>{% endif %}
+{% if user.is_staff and perms.parcels.dispatch_parcel %}<a href="{% url 'parcels:dispatch' %}">{% include "partials/icon.html" with name="settings" %} Dispatch desk</a>{% endif %}
+{% endwith %}
+{% endblock %}
+
+{% block main %}{% block account %}{% endblock %}{% endblock %}

@@ -1,0 +1,1036 @@
+import base64
+from datetime import timedelta
+from decimal import Decimal
+from io import StringIO
+from unittest import mock
+
+import requests
+
+from django.core import mail
+from django.core.management import call_command
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts.models import User
+from core import sms
+from catalog.models import Category, Product
+from orders.models import Order, OrderItem
+from payments import payswitch
+from payments.models import Payment
+from stores.models import Store
+
+PAYSWITCH = {"PAYSWITCH_MERCHANT_ID": "TTM-00000001", "PAYSWITCH_API_USER": "wanzam", "PAYSWITCH_API_KEY": "key-123"}
+CHECKOUT_URL = "https://test.theteller.net/checkout/checkout/abc123"
+
+
+def approved(payment, **overrides):
+    """What PaySwitch's status endpoint says about a successful payment."""
+    reply = {"code": "000", "status": "approved", "reason": "Transaction successful",
+             "transaction_id": payment.reference, "amount": f"{int(payment.amount * 100):012d}"}
+    reply.update(overrides)
+    return reply
+
+
+@override_settings(SMS_BACKEND="locmem", PAYSWITCH_MERCHANT_ID="")  # no online payments unless a test turns them on
+class MarketplaceTestCase(TestCase):
+    def setUp(self):
+        sms.outbox.clear()
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.cat = Category.objects.create(name="Gadgets")
+        cls.vendor_a = User.objects.create_user("a@x.com", "pw-12345!", first_name="A")
+        cls.vendor_b = User.objects.create_user("b@x.com", "pw-12345!", first_name="B")
+        cls.shopper = User.objects.create_user("c@x.com", "pw-12345!", first_name="C")
+        cls.store_a = Store.objects.create(owner=cls.vendor_a, name="Store A", status=Store.Status.APPROVED)
+        cls.store_b = Store.objects.create(owner=cls.vendor_b, name="Store B", status=Store.Status.APPROVED)
+        cls.pa = Product.objects.create(store=cls.store_a, category=cls.cat, name="Phone", price=Decimal("100.00"), stock=3)
+        cls.pb = Product.objects.create(store=cls.store_b, category=cls.cat, name="Speaker", price=Decimal("50.00"), stock=10)
+
+    def add(self, product, qty=1):
+        return self.client.post(reverse("cart:add", args=[product.pk]), {"quantity": qty})
+
+    def checkout(self, method="cod"):
+        return self.client.post(reverse("orders:checkout"), {
+            "full_name": "Ama Mensah", "email": "c@x.com", "phone": "0240000000",
+            "address": "1 Main St", "city": "Accra", "region": "Greater Accra", "payment_method": method,
+        })
+
+
+class CartAndCheckoutTests(MarketplaceTestCase):
+    def test_cart_quantity_is_capped_at_stock(self):
+        self.add(self.pa, 10)
+        self.assertEqual(self.client.session["cart"], {str(self.pa.pk): 3})
+
+    def test_checkout_requires_login(self):
+        self.add(self.pa)
+        resp = self.client.get(reverse("orders:checkout"))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn(reverse("accounts:login"), resp["Location"])
+
+    def test_cod_checkout_creates_split_order_and_reserves_stock(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pa, 2)
+        self.add(self.pb, 1)
+        resp = self.checkout()
+        order = Order.objects.get()
+        self.assertRedirects(resp, order.get_absolute_url())
+        self.assertEqual(order.subtotal, Decimal("250.00"))
+        self.assertEqual(order.shipping, Decimal("20.00"))  # under the free-delivery threshold
+        self.assertEqual(order.total, Decimal("270.00"))
+        self.assertEqual(set(order.items.values_list("store__name", flat=True)), {"Store A", "Store B"})
+        self.assertEqual(order.items.get(store=self.store_a).commission, Decimal("20.00"))  # 10%
+        self.pa.refresh_from_db()
+        self.assertEqual(self.pa.stock, 1)
+        self.assertEqual(self.client.session["cart"], {})
+
+    def test_checkout_fails_when_stock_ran_out(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pa, 3)
+        Product.objects.filter(pk=self.pa.pk).update(stock=1)
+        resp = self.checkout()
+        self.assertRedirects(resp, reverse("cart:detail"), fetch_redirect_response=False)
+        self.assertFalse(Order.objects.exists())
+        self.assertEqual(self.client.session["cart"], {str(self.pa.pk): 1})
+        # After reviewing the adjusted cart, checkout goes through for what's left.
+        self.checkout()
+        self.assertEqual(Order.objects.get().items.get().quantity, 1)
+
+    def test_place_order_rejects_quantity_above_locked_stock(self):
+        """Stock can change between viewing the cart and submitting; the locked re-check catches it."""
+        from orders.services import CheckoutError, place_order
+
+        Product.objects.filter(pk=self.pa.pk).update(stock=1)
+
+        class FakeCart:
+            data = {str(self.pa.pk): 2}
+
+        with self.assertRaises(CheckoutError):
+            place_order(user=self.shopper, cart=FakeCart(), details={
+                "full_name": "x", "email": "c@x.com", "phone": "1", "address": "a", "city": "c",
+            }, payment_method="cod")
+        self.assertFalse(Order.objects.exists())
+
+    def test_online_option_hidden_without_keys(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pa)
+        resp = self.checkout(method="online")
+        self.assertEqual(resp.status_code, 200)  # form error: not a valid choice
+        self.assertFalse(Order.objects.exists())
+
+    def test_customer_cancel_restocks(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pa, 2)
+        self.checkout()
+        order = Order.objects.get()
+        self.client.post(reverse("orders:cancel", args=[order.number]))
+        order.refresh_from_db()
+        self.pa.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.CANCELLED)
+        self.assertEqual(self.pa.stock, 3)
+
+    def test_customers_cannot_see_other_customers_orders(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pa)
+        self.checkout()
+        order = Order.objects.get()
+        self.client.force_login(self.vendor_b)
+        self.assertEqual(self.client.get(order.get_absolute_url()).status_code, 404)
+
+
+class VendorTests(MarketplaceTestCase):
+    def test_pending_store_products_are_hidden(self):
+        Store.objects.filter(pk=self.store_b.pk).update(status=Store.Status.PENDING)
+        self.assertEqual(self.client.get(self.pb.get_absolute_url()).status_code, 404)
+        self.client.force_login(self.vendor_b)
+        self.assertRedirects(self.client.get(reverse("stores:dashboard")), reverse("stores:pending"))
+
+    def test_vendor_cannot_edit_another_vendors_product(self):
+        self.client.force_login(self.vendor_a)
+        self.assertEqual(self.client.get(reverse("stores:product_edit", args=[self.pb.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("stores:product_delete", args=[self.pb.pk])).status_code, 404)
+        self.assertTrue(Product.objects.filter(pk=self.pb.pk).exists())
+
+    def test_vendor_creates_product_in_own_store(self):
+        self.client.force_login(self.vendor_a)
+        resp = self.client.post(reverse("stores:product_create"), {
+            "name": "Charger", "category": self.cat.pk, "price": "30.00", "stock": 5, "is_active": "on",
+        })
+        self.assertRedirects(resp, reverse("stores:product_list"))
+        self.assertEqual(Product.objects.get(name="Charger").store, self.store_a)
+
+    def test_vendor_sees_and_updates_only_own_items(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pa)
+        self.add(self.pb)
+        self.checkout()
+        order = Order.objects.get()
+        item_b = order.items.get(store=self.store_b)
+
+        self.client.force_login(self.vendor_a)
+        detail = self.client.get(reverse("stores:order_detail", args=[order.number]))
+        self.assertEqual([i.product_name for i in detail.context["items"]], ["Phone"])
+        resp = self.client.post(reverse("stores:item_status", args=[item_b.pk]), {"status": "processing"})
+        self.assertEqual(resp.status_code, 404)
+
+        self.client.force_login(self.vendor_b)
+        for status in ["processing", "shipped"]:
+            self.client.post(reverse("stores:item_status", args=[item_b.pk]), {"status": status})
+        item_b.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(item_b.status, OrderItem.Status.SHIPPED)
+        self.assertEqual(order.status, Order.Status.PROCESSING)  # store A's item is still pending
+
+    def test_item_status_cannot_skip_steps(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pb)
+        self.checkout()
+        item = OrderItem.objects.get()
+        self.client.force_login(self.vendor_b)
+        self.client.post(reverse("stores:item_status", args=[item.pk]), {"status": "delivered"})
+        item.refresh_from_db()
+        self.assertEqual(item.status, OrderItem.Status.PENDING)
+
+
+@override_settings(**PAYSWITCH)
+class PaySwitchTests(MarketplaceTestCase):
+    def place_online_order(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pa)
+        with mock.patch("payments.payswitch.initiate", return_value=CHECKOUT_URL) as initiate:
+            resp = self.checkout(method="online")
+            order = Order.objects.get()
+            self.assertRedirects(resp, reverse("payments:pay_order", args=[order.number]), fetch_redirect_response=False)
+            resp = self.client.get(resp["Location"])
+        self.assertEqual(resp["Location"], CHECKOUT_URL)
+        payment = Payment.objects.get(order=order)
+        kwargs = initiate.call_args.kwargs
+        self.assertEqual((kwargs["transaction_id"], kwargs["amount"]), (payment.reference, Decimal("120.00")))
+        self.assertTrue(kwargs["redirect_url"].endswith(reverse("payments:payswitch_return")))
+        return order, payment
+
+    def come_back(self, payment, reply, **query):
+        with mock.patch("payments.payswitch.status", return_value=reply):
+            return self.client.get(reverse("payments:payswitch_return"), {"transaction_id": payment.reference, **query})
+
+    def test_paid_only_after_payswitch_confirms(self):
+        order, payment = self.place_online_order()  # 100 + 20 delivery = GHS 120.00
+        self.assertEqual((len(payment.reference), payment.provider), (12, "payswitch"))
+        resp = self.come_back(payment, approved(payment, r_switch="MTN"), code="000", status="approved")
+        self.assertRedirects(resp, order.get_absolute_url())
+        order.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertTrue(order.is_paid)
+        self.assertEqual((payment.status, payment.channel), (Payment.Status.SUCCESS, "MTN"))
+
+    def test_the_return_address_alone_proves_nothing(self):
+        order, payment = self.place_online_order()
+        # The browser claims success but PaySwitch says it's still waiting for the MoMo approval.
+        self.come_back(payment, {"code": "111", "status": "pending", "reason": "Awaiting approval"},
+                       code="000", status="approved")
+        order.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertFalse(order.is_paid)
+        self.assertEqual(payment.status, Payment.Status.INITIALIZED)
+
+    def test_wrong_amount_is_not_accepted(self):
+        order, payment = self.place_online_order()
+        self.come_back(payment, approved(payment, amount="000000000100"))
+        order.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertFalse(order.is_paid)
+        self.assertEqual(payment.status, Payment.Status.FAILED)
+
+    def test_declined_payment_can_be_retried(self):
+        order, payment = self.place_online_order()
+        self.come_back(payment, {"code": "100", "status": "declined", "reason": "Insufficient funds"})
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, Order.PaymentStatus.FAILED)
+        self.assertTrue(order.awaiting_online_payment)
+        with mock.patch("payments.payswitch.initiate", return_value=CHECKOUT_URL):
+            resp = self.client.get(reverse("payments:pay_order", args=[order.number]))
+        self.assertEqual(resp["Location"], CHECKOUT_URL)
+        self.assertEqual(order.payments.count(), 2)
+
+    def test_pay_again_first_checks_the_earlier_attempt(self):
+        order, payment = self.place_online_order()
+        with mock.patch("payments.payswitch.status", return_value=approved(payment)), \
+                mock.patch("payments.payswitch.initiate") as initiate:
+            resp = self.client.get(reverse("payments:pay_order", args=[order.number]))
+        initiate.assert_not_called()  # no second charge
+        self.assertRedirects(resp, order.get_absolute_url(), fetch_redirect_response=False)
+        order.refresh_from_db()
+        self.assertTrue(order.is_paid)
+
+    def test_someone_elses_transaction_is_not_found(self):
+        order, payment = self.place_online_order()
+        self.client.force_login(self.vendor_a)
+        with mock.patch("payments.payswitch.status") as status:
+            resp = self.client.get(reverse("payments:payswitch_return"), {"transaction_id": payment.reference})
+        self.assertEqual(resp.status_code, 404)
+        status.assert_not_called()
+
+    def test_payswitch_unreachable_keeps_waiting(self):
+        order, payment = self.place_online_order()
+        with mock.patch("payments.payswitch.status", side_effect=payswitch.PaySwitchError("down")), \
+                self.assertLogs("payments.views", level="WARNING"):
+            resp = self.client.get(reverse("payments:payswitch_return"), {"transaction_id": payment.reference})
+        self.assertRedirects(resp, order.get_absolute_url())
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, Payment.Status.INITIALIZED)
+
+    def test_initiate_failure_shows_message(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pa)
+        with mock.patch("payments.payswitch.initiate", side_effect=payswitch.PaySwitchError("Merchant not active")):
+            resp = self.checkout(method="online")
+            resp = self.client.get(resp["Location"], follow=True)
+        self.assertContains(resp, "Merchant not active")
+        self.assertEqual(Payment.objects.get().status, Payment.Status.FAILED)
+
+    def test_check_payments_command(self):
+        order, payment = self.place_online_order()
+        Payment.objects.filter(pk=payment.pk).update(created_at=timezone.now() - timedelta(minutes=20))
+        with mock.patch("payments.payswitch.status", return_value=approved(payment)):
+            call_command("check_payments", stdout=StringIO())
+        order.refresh_from_db()
+        self.assertTrue(order.is_paid)
+
+        Payment.objects.filter(pk=payment.pk).update(status=Payment.Status.INITIALIZED,
+                                                     created_at=timezone.now() - timedelta(days=3))
+        with mock.patch("payments.payswitch.status") as status:
+            call_command("check_payments", stdout=StringIO())
+        status.assert_not_called()
+        self.assertEqual(Payment.objects.get(pk=payment.pk).status, Payment.Status.ABANDONED)
+
+
+@override_settings(**PAYSWITCH)
+class PaySwitchClientTests(TestCase):
+    def test_amount_and_transaction_id_format(self):
+        self.assertEqual(payswitch.format_amount(Decimal("120.5")), "000000012050")
+        self.assertEqual(payswitch.format_amount(Decimal("1")), "000000000100")
+        with self.assertRaises(payswitch.PaySwitchError):
+            payswitch.format_amount(Decimal("0"))
+        tid = payswitch.new_transaction_id()
+        self.assertTrue(tid.isdigit() and len(tid) == 12)
+
+    def test_reading_amounts(self):
+        self.assertEqual(payswitch.parse_amount("000000012050"), Decimal("120.50"))
+        self.assertEqual(payswitch.parse_amount("120.50"), Decimal("120.50"))
+        self.assertEqual(payswitch.parse_amount(120.5), Decimal("120.50"))
+        self.assertIsNone(payswitch.parse_amount(12050))  # pesewas or cedis? don't guess
+        self.assertIsNone(payswitch.parse_amount(None))
+
+    def test_interpret(self):
+        self.assertEqual(payswitch.interpret({"code": "000", "status": "approved"}, "1")["state"], payswitch.SUCCESS)
+        self.assertEqual(payswitch.interpret({"code": "100", "status": "declined"}, "1")["state"], payswitch.FAILED)
+        self.assertEqual(payswitch.interpret({"code": "111", "status": "pending"}, "1")["state"], payswitch.PENDING)
+        self.assertEqual(payswitch.interpret({}, "1")["state"], payswitch.PENDING)
+        other = {"code": "000", "status": "approved", "transaction_id": "999999999999"}
+        self.assertEqual(payswitch.interpret(other, "123456789012")["state"], payswitch.PENDING)
+
+    def test_initiate_request(self):
+        reply = mock.Mock(ok=True, status_code=200)
+        reply.json.return_value = {"status": "success", "code": 200, "token": "t", "checkout_url": CHECKOUT_URL}
+        with mock.patch("payments.payswitch.requests.post", return_value=reply) as post:
+            url = payswitch.initiate(transaction_id="123456789012", amount=Decimal("65"), description="Parcel",
+                                     email="a@x.com", redirect_url="https://shop.test/payments/payswitch/return/")
+        self.assertEqual(url, CHECKOUT_URL)
+        (address,), kwargs = post.call_args
+        self.assertEqual(address, payswitch.TEST_INITIATE_URL)
+        self.assertEqual(kwargs["json"]["amount"], "000000006500")
+        self.assertEqual(kwargs["json"]["merchant_id"], "TTM-00000001")
+        self.assertEqual(kwargs["headers"]["Authorization"], "Basic " + base64.b64encode(b"wanzam:key-123").decode())
+
+    def test_initiate_refused(self):
+        reply = mock.Mock(ok=False, status_code=400)
+        reply.json.return_value = {"code": 999, "status": "error", "reason": {"merchant_id": "Invalid merchant"}}
+        with mock.patch("payments.payswitch.requests.post", return_value=reply), \
+                self.assertLogs("payments.payswitch", level="WARNING"), \
+                self.assertRaisesMessage(payswitch.PaySwitchError, "Invalid merchant"):
+            payswitch.initiate(transaction_id="1", amount=Decimal("1"), description="x", email="a@x.com", redirect_url="/")
+
+    @override_settings(PAYSWITCH_TEST_MODE=False)
+    def test_live_status_address(self):
+        reply = mock.Mock(ok=True, status_code=200)
+        reply.json.return_value = {"code": "000"}
+        with mock.patch("payments.payswitch.requests.get", return_value=reply) as get:
+            payswitch.status("123456789012")
+        self.assertEqual(get.call_args.args[0], "https://prod.theteller.net/v1.1/users/transactions/123456789012/status")
+        self.assertEqual(get.call_args.kwargs["headers"]["Merchant-Id"], "TTM-00000001")
+
+
+@override_settings(ORDER_NOTIFICATION_EMAILS=["team@wanzam.com"], SITE_URL="https://shop.test")
+class EmailNotificationTests(MarketplaceTestCase):
+    def setUp(self):
+        super().setUp()
+        Store.objects.filter(pk=self.store_b.pk).update(email="orders@storeb.test")
+
+    def place_cod_order(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pa, 2)
+        self.add(self.pb, 1)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.checkout()
+        return Order.objects.get()
+
+    def mail_to(self, addr):
+        return [m for m in mail.outbox if addr in m.to]
+
+    def test_cod_order_emails_customer_each_vendor_and_team(self):
+        order = self.place_cod_order()
+        customer = self.mail_to("c@x.com")
+        self.assertEqual(len(customer), 1)
+        self.assertIn(order.number, customer[0].subject)
+        self.assertIn("GH₵ 270.00", customer[0].body)
+        self.assertIn(f"https://shop.test/orders/{order.number}/", customer[0].body)
+        html = customer[0].alternatives[0][0]
+        self.assertIn("Thank you for your order", html)
+
+        # Each vendor hears only about their own items, at the store's own address if set.
+        to_a, to_b = self.mail_to("a@x.com"), self.mail_to("orders@storeb.test")
+        self.assertEqual((len(to_a), len(to_b)), (1, 1))
+        self.assertIn("2 x Phone", to_a[0].body)
+        self.assertNotIn("Speaker", to_a[0].body)
+        self.assertIn("1 x Speaker", to_b[0].body)
+        self.assertNotIn("x Phone", to_b[0].body)
+        self.assertIn("GH₵ 180.00", to_a[0].body)  # 2 x 100 minus 10% commission
+
+        self.assertEqual(len(self.mail_to("team@wanzam.com")), 1)
+        self.assertEqual(len(mail.outbox), 4)
+
+    def test_item_updates_email_the_customer(self):
+        order = self.place_cod_order()
+        mail.outbox.clear()
+        item = order.items.get(store=self.store_b)
+        self.client.force_login(self.vendor_b)
+        url = reverse("stores:item_status", args=[item.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(url, {"status": "processing"})  # internal step: no email
+        self.assertEqual(len(mail.outbox), 0)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(url, {"status": "shipped"})
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["c@x.com"])
+        self.assertIn("on its way", mail.outbox[0].subject)
+
+    def test_customer_cancel_emails_customer_and_vendors(self):
+        order = self.place_cod_order()
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("orders:cancel", args=[order.number]))
+        self.assertEqual(len(self.mail_to("c@x.com")), 1)
+        vendor_mail = self.mail_to("a@x.com") + self.mail_to("orders@storeb.test")
+        self.assertEqual(len(vendor_mail), 2)
+        self.assertTrue(all("do not ship" in m.subject for m in vendor_mail))
+
+    def test_failing_email_does_not_break_checkout(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pa)
+        with mock.patch("django.core.mail.EmailMultiAlternatives.send", side_effect=OSError("smtp down")), \
+                self.assertLogs("orders.notifications", level="ERROR"), \
+                self.captureOnCommitCallbacks(execute=True):
+            resp = self.checkout()
+        order = Order.objects.get()
+        self.assertRedirects(resp, order.get_absolute_url())
+
+    @override_settings(**PAYSWITCH)
+    def test_online_payment_emails_only_after_payment_and_only_once(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pa)
+        with mock.patch("payments.payswitch.initiate", return_value=CHECKOUT_URL), \
+                self.captureOnCommitCallbacks(execute=True):
+            self.checkout(method="online")
+            self.client.get(reverse("payments:pay_order", args=[Order.objects.get().number]))
+        self.assertEqual(len(mail.outbox), 0)  # nobody is told about an unpaid online order
+
+        payment = Payment.objects.get()
+        for _ in range(2):  # e.g. the return page and the scheduled check both confirm it
+            with mock.patch("payments.payswitch.status", return_value=approved(payment)), \
+                    self.captureOnCommitCallbacks(execute=True):
+                self.client.get(reverse("payments:payswitch_return"), {"transaction_id": payment.reference})
+        customer = self.mail_to("c@x.com")
+        self.assertEqual(len(customer), 1)
+        self.assertIn("Payment received", customer[0].subject)
+        self.assertEqual(len(self.mail_to("a@x.com")), 1)
+        self.assertIn("(paid)", self.mail_to("a@x.com")[0].subject)
+
+
+@override_settings(SITE_URL="https://shop.test")
+class PasswordResetTests(MarketplaceTestCase):
+    def request_reset(self, email):
+        return self.client.post(reverse("accounts:password_reset"), {"email": email})
+
+    def reset_link(self):
+        import re
+
+        body = mail.outbox[-1].body
+        return re.search(r"https://shop\.test(/accounts/password/reset/[^/\s]+/[^/\s]+/)", body).group(1)
+
+    def test_full_reset_flow(self):
+        resp = self.request_reset("C@X.COM")  # case doesn't matter
+        self.assertRedirects(resp, reverse("accounts:password_reset_done"))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["c@x.com"])
+        self.assertIn("reset your password", mail.outbox[0].subject)
+        self.assertIn("https://shop.test/accounts/password/reset/", mail.outbox[0].alternatives[0][0])
+
+        # Django swaps the token for a session value, then shows the form.
+        resp = self.client.get(self.reset_link(), follow=True)
+        self.assertTrue(resp.context["validlink"])
+        resp = self.client.post(resp.redirect_chain[-1][0], {
+            "new_password1": "brand-new-pass-77", "new_password2": "brand-new-pass-77",
+        })
+        self.assertRedirects(resp, reverse("accounts:password_reset_complete"))
+        self.assertTrue(self.client.login(username="c@x.com", password="brand-new-pass-77"))
+
+    def test_link_cannot_be_reused(self):
+        self.request_reset("c@x.com")
+        link = self.reset_link()
+        resp = self.client.get(link, follow=True)
+        self.client.post(resp.redirect_chain[-1][0], {
+            "new_password1": "brand-new-pass-77", "new_password2": "brand-new-pass-77",
+        })
+        self.client.logout()
+        resp = self.client.get(link, follow=True)
+        self.assertFalse(resp.context["validlink"])
+
+    def test_unknown_email_looks_the_same_but_sends_nothing(self):
+        resp = self.request_reset("nobody@x.com")
+        self.assertRedirects(resp, reverse("accounts:password_reset_done"))
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_email_failure_is_logged_not_crashed(self):
+        with mock.patch("django.core.mail.EmailMultiAlternatives.send", side_effect=OSError("smtp down")), \
+                self.assertLogs("django.contrib.auth", level="ERROR"):
+            resp = self.request_reset("c@x.com")
+        self.assertRedirects(resp, reverse("accounts:password_reset_done"))
+
+    def test_change_password_when_logged_in(self):
+        self.client.force_login(self.shopper)
+        resp = self.client.post(reverse("accounts:password_change"), {
+            "old_password": "pw-12345!", "new_password1": "another-pass-88", "new_password2": "another-pass-88",
+        })
+        self.assertRedirects(resp, reverse("accounts:password_change_done"))
+        self.shopper.refresh_from_db()
+        self.assertTrue(self.shopper.check_password("another-pass-88"))
+
+    def test_pages_render(self):
+        for url in [reverse("accounts:password_reset"), reverse("accounts:password_reset_done"),
+                    reverse("accounts:password_reset_complete")]:
+            self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertContains(self.client.get(reverse("accounts:login")), reverse("accounts:password_reset"))
+
+
+class RateLimitTests(MarketplaceTestCase):
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+
+    def login(self, email, password, url="accounts:login", **extra):
+        return self.client.post(reverse(url), {"username": email, "password": password}, **extra)
+
+    def test_account_locks_after_five_failures_even_with_right_password(self):
+        for _ in range(5):
+            self.assertEqual(self.login("c@x.com", "wrong").status_code, 200)
+        resp = self.login("c@x.com", "pw-12345!")  # correct password, but locked
+        self.assertEqual(resp.status_code, 429)
+        self.assertContains(resp, "Too many failed sign-in attempts", status_code=429)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        # Other accounts are unaffected.
+        self.assertEqual(self.login("a@x.com", "pw-12345!").status_code, 302)
+
+    def test_email_case_and_spaces_dont_bypass_the_limit(self):
+        for email in ["c@x.com", "C@X.COM", " c@x.com", "c@X.com", "C@x.com"]:
+            self.login(email, "wrong")
+        self.assertEqual(self.login("c@x.com", "pw-12345!").status_code, 429)
+
+    def test_successful_login_resets_the_account_counter(self):
+        for _ in range(4):
+            self.login("c@x.com", "wrong")
+        self.assertEqual(self.login("c@x.com", "pw-12345!").status_code, 302)
+        self.client.logout()
+        for _ in range(4):
+            self.login("c@x.com", "wrong")
+        self.assertEqual(self.login("c@x.com", "pw-12345!").status_code, 302)
+
+    def test_one_address_trying_many_accounts_is_blocked(self):
+        for i in range(30):
+            self.login(f"guess{i}@x.com", "wrong")
+        self.assertEqual(self.login("c@x.com", "pw-12345!").status_code, 429)
+        # A different address can still sign in.
+        self.assertEqual(self.login("c@x.com", "pw-12345!", REMOTE_ADDR="10.0.0.9").status_code, 302)
+
+    def test_admin_login_is_limited_too(self):
+        User.objects.create_superuser("boss@x.com", "boss-pass-123!")
+        for _ in range(5):
+            self.login("boss@x.com", "wrong", url="admin:login")
+        resp = self.login("boss@x.com", "boss-pass-123!", url="admin:login")
+        self.assertContains(resp, "Too many failed sign-in attempts")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_reset_emails_capped_per_address_without_revealing_it(self):
+        for _ in range(5):
+            resp = self.client.post(reverse("accounts:password_reset"), {"email": "c@x.com"})
+            self.assertRedirects(resp, reverse("accounts:password_reset_done"))
+        self.assertEqual(len(mail.outbox), 3)
+
+    def test_reset_requests_capped_per_ip(self):
+        for i in range(10):
+            self.client.post(reverse("accounts:password_reset"), {"email": f"n{i}@x.com"})
+        resp = self.client.post(reverse("accounts:password_reset"), {"email": "c@x.com"})
+        self.assertEqual(resp.status_code, 429)
+        self.assertContains(resp, "Too many reset requests", status_code=429)
+        self.assertEqual(len(mail.outbox), 0)
+
+
+class PhoneNumberTests(TestCase):
+    def test_normalize(self):
+        cases = {
+            "024 123 4567": "233241234567",
+            "0241234567": "233241234567",
+            "+233 24 123 4567": "233241234567",
+            "00233241234567": "233241234567",
+            "233241234567": "233241234567",
+            "+1 (555) 010-1234": "15550101234",
+            "024 123": None,          # too short for Ghana
+            "+233 24 123 45678": None,  # too long for Ghana
+            "call me": None,
+            "": None,
+        }
+        for raw, expected in cases.items():
+            self.assertEqual(sms.normalize_phone(raw), expected, raw)
+
+    def test_plain_text_keeps_texts_cheap(self):
+        self.assertEqual(sms.plain("Kente “Royal” – GH₵ 5 × 2 café"), 'Kente "Royal" - GHC 5 x 2 cafe')
+
+
+@override_settings(ORDER_NOTIFICATION_PHONES=["0200000001"], SITE_URL="https://shop.test")
+class SmsNotificationTests(MarketplaceTestCase):
+    def setUp(self):
+        super().setUp()
+        Store.objects.filter(pk=self.store_b.pk).update(phone="0277000002")  # store's own number
+        User.objects.filter(pk=self.vendor_a.pk).update(phone="+233 24 400 0001")  # store A: owner's number
+
+    def place_cod_order(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pa, 2)
+        self.add(self.pb, 1)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.checkout()
+        return Order.objects.get()
+
+    def texts_to(self, number):
+        return [t["message"] for t in sms.outbox if t["to"] == number]
+
+    def test_cod_order_texts_customer_each_vendor_and_team(self):
+        order = self.place_cod_order()
+        customer = self.texts_to("233240000000")
+        self.assertEqual(len(customer), 1)
+        self.assertIn(f"Order {order.number} confirmed", customer[0])
+        self.assertIn("GHS 270.00", customer[0])
+        self.assertIn(f"https://shop.test/orders/{order.number}/", customer[0])
+
+        to_a, to_b = self.texts_to("233244000001"), self.texts_to("233277000002")
+        self.assertEqual((len(to_a), len(to_b)), (1, 1))
+        self.assertIn("2 x Phone", to_a[0])
+        self.assertNotIn("Speaker", to_a[0])
+        self.assertIn("You earn GHS 180.00", to_a[0])
+        self.assertIn("1 x Speaker", to_b[0])
+        self.assertIn("Cash on delivery", to_b[0])
+
+        self.assertEqual(len(self.texts_to("233200000001")), 1)
+        self.assertEqual(len(sms.outbox), 4)
+        self.assertTrue(all(t["message"].startswith("Wanzam: ") for t in sms.outbox))
+
+    def test_vendor_without_any_phone_is_skipped(self):
+        User.objects.filter(pk=self.vendor_a.pk).update(phone="")
+        self.place_cod_order()
+        self.assertEqual(len(sms.outbox), 3)
+
+    def test_shipping_and_delivery_text_the_customer(self):
+        order = self.place_cod_order()
+        sms.outbox.clear()
+        item = order.items.get(store=self.store_b)
+        self.client.force_login(self.vendor_b)
+        url = reverse("stores:item_status", args=[item.pk])
+        for status in ["processing", "shipped", "delivered"]:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post(url, {"status": status})
+        texts = self.texts_to("233240000000")
+        self.assertEqual(len(texts), 2)  # processing is internal: no text
+        self.assertIn("Speaker", texts[0])
+        self.assertIn("on its way", texts[0])
+        self.assertIn("cash ready", texts[0])
+        self.assertIn("was delivered", texts[1])
+
+    def test_cancelling_texts_customer_and_vendors(self):
+        order = self.place_cod_order()
+        sms.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("orders:cancel", args=[order.number]))
+        self.assertIn("cancelled as you asked", self.texts_to("233240000000")[0])
+        self.assertIn("Do not ship: 2 x Phone", self.texts_to("233244000001")[0])
+        self.assertIn("Do not ship: 1 x Speaker", self.texts_to("233277000002")[0])
+
+    def test_checkout_rejects_a_phone_we_cannot_text(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pa)
+        resp = self.client.post(reverse("orders:checkout"), {
+            "full_name": "Ama", "email": "c@x.com", "phone": "12345",
+            "address": "1 Main St", "city": "Accra", "payment_method": "cod",
+        })
+        self.assertContains(resp, "Enter a valid phone number")
+        self.assertFalse(Order.objects.exists())
+
+    @override_settings(SMS_BACKEND="disabled")
+    def test_disabled_sends_no_texts(self):
+        self.place_cod_order()
+        self.assertEqual(sms.outbox, [])
+        self.assertEqual(len(mail.outbox), 3)  # emails still go (customer + 2 vendors)
+
+    @override_settings(SMS_BACKEND="arkesel", ARKESEL_API_KEY="ark-key", SMS_SENDER_ID="Wanzam")
+    def test_arkesel_request(self):
+        ok = mock.Mock(status_code=200, text="", **{"json.return_value": {"status": "success"}})
+        with mock.patch("core.sms.requests.post", return_value=ok) as post:
+            self.assertTrue(sms.send("024 123 4567", "Hello"))
+        url = post.call_args.args[0]
+        self.assertEqual(url, "https://sms.arkesel.com/api/v2/sms/send")
+        self.assertEqual(post.call_args.kwargs["headers"], {"api-key": "ark-key"})
+        self.assertEqual(post.call_args.kwargs["json"],
+                         {"sender": "Wanzam", "message": "Hello", "recipients": ["233241234567"]})
+
+    @override_settings(SMS_BACKEND="letsfish", LETSFISH_APP_ID="app1", LETSFISH_APP_SECRET="sec", SMS_SENDER_ID="Wanzam")
+    def test_letsfish_request(self):
+        accepted = {"success": True, "status": 202, "message": "Request accepted for processing",
+                    "data": [{"recipient": "233241234567", "reference": "sms_1", "status": "queued"}]}
+        ok = mock.Mock(status_code=202, text="", **{"json.return_value": accepted})
+        with mock.patch("core.sms.requests.post", return_value=ok) as post:
+            self.assertTrue(sms.send("024 123 4567", "Hello"))
+        self.assertEqual(post.call_args.args[0], "https://api.letsfish.africa/v1/sms")
+        self.assertEqual(post.call_args.kwargs["headers"], {"Authorization": "Bearer app1.sec"})
+        self.assertEqual(post.call_args.kwargs["json"],
+                         {"sender_id": "Wanzam", "message": "Hello", "recipients": ["233241234567"]})
+
+    @override_settings(SMS_BACKEND="letsfish", LETSFISH_APP_ID="app1", LETSFISH_APP_SECRET="sec")
+    def test_letsfish_rejections(self):
+        error = {"success": False, "error": {"status": 402, "title": "Insufficient balance"}}
+        no_route = {"success": True, "status": 202, "data": [{"recipient": "233241234567", "status": "no-route-found"}]}
+        for resp in [mock.Mock(status_code=402, text="low balance", **{"json.return_value": error}),
+                     mock.Mock(status_code=202, text="", **{"json.return_value": no_route})]:
+            with self.subTest(status=resp.status_code), mock.patch("core.sms.requests.post", return_value=resp),                     self.assertLogs("core.sms", level="ERROR"):
+                self.assertFalse(sms.send("0241234567", "Hi"))
+        with override_settings(LETSFISH_APP_SECRET=""), self.assertLogs("core.sms", level="ERROR"),                 mock.patch("core.sms.requests.post") as post:
+            self.assertFalse(sms.send("0241234567", "Hi"))
+        post.assert_not_called()
+
+    @override_settings(SMS_BACKEND="twilio", TWILIO_ACCOUNT_SID="AC1", TWILIO_AUTH_TOKEN="tok", TWILIO_FROM="+15550000000")
+    def test_twilio_request(self):
+        with mock.patch("core.sms.requests.post", return_value=mock.Mock(status_code=201)) as post:
+            self.assertTrue(sms.send("024 123 4567", "Hello"))
+        self.assertEqual(post.call_args.args[0], "https://api.twilio.com/2010-04-01/Accounts/AC1/Messages.json")
+        self.assertEqual(post.call_args.kwargs["auth"], ("AC1", "tok"))
+        self.assertEqual(post.call_args.kwargs["data"], {"To": "+233241234567", "From": "+15550000000", "Body": "Hello"})
+
+    @override_settings(SMS_BACKEND="arkesel", ARKESEL_API_KEY="ark-key")
+    def test_provider_failure_does_not_break_checkout(self):
+        self.client.force_login(self.shopper)
+        self.add(self.pa)
+        rejected = mock.Mock(status_code=200, text='{"status":"error"}', **{"json.return_value": {"status": "error"}})
+        with mock.patch("core.sms.requests.post", return_value=rejected), \
+                self.assertLogs("core.sms", level="ERROR"), \
+                self.captureOnCommitCallbacks(execute=True):
+            resp = self.checkout()
+        self.assertRedirects(resp, Order.objects.get().get_absolute_url())
+        self.assertEqual(len(mail.outbox), 2)  # customer + vendor emails still sent
+
+        with mock.patch("core.sms.requests.post", side_effect=requests.ConnectionError("down")), \
+                self.assertLogs("core.sms", level="ERROR"):
+            self.assertFalse(sms.send("0241234567", "Hi"))
+
+
+class PageSmokeTests(MarketplaceTestCase):
+    def test_public_pages_render(self):
+        for url in [
+            reverse("core:home"), reverse("catalog:product_list") + "?q=pho&sort=price_desc&min=1&on_sale=1",
+            reverse("catalog:category", args=[self.cat.slug]), self.pa.get_absolute_url(),
+            reverse("catalog:store_list"), self.store_a.get_absolute_url(), reverse("cart:detail"),
+            reverse("accounts:login"), reverse("accounts:signup"), reverse("core:sell"),
+        ]:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_vendor_pages_render(self):
+        self.client.force_login(self.vendor_a)
+        for name in ["stores:dashboard", "stores:product_list", "stores:product_create", "stores:order_list", "stores:settings"]:
+            with self.subTest(name=name):
+                self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+
+    def test_signup_and_apply_for_store(self):
+        resp = self.client.post(reverse("accounts:signup"), {
+            "first_name": "Kofi", "last_name": "B", "email": "kofi@x.com", "phone": "",
+            "password1": "a-strong-pass-123", "password2": "a-strong-pass-123",
+        })
+        self.assertEqual(resp.status_code, 302)
+        resp = self.client.post(reverse("stores:apply"), {"name": "Kofi Shop", "city": "Ho"})
+        self.assertRedirects(resp, reverse("stores:pending"))
+        self.assertEqual(Store.objects.get(name="Kofi Shop").status, Store.Status.PENDING)
+
+
+class FlashSaleTests(MarketplaceTestCase):
+    def setUp(self):
+        super().setUp()
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from catalog.models import FlashSale
+        self.FlashSale, self.now, self.td = FlashSale, timezone.now(), timedelta
+        self.sale = FlashSale.objects.create(  # Speaker: normally 50, stock 10
+            product=self.pb, sale_price=Decimal("35.00"), starts_at=self.now - timedelta(hours=1),
+            ends_at=self.now + timedelta(hours=5), quantity=4,
+        )
+        self.client.force_login(self.shopper)
+
+    def place(self, qty, **post):
+        self.add(self.pb, qty)
+        data = {"full_name": "Ama Mensah", "email": "c@x.com", "phone": "0240000000",
+                "address": "1 Main St", "city": "Accra", "payment_method": "cod", **post}
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(reverse("orders:checkout"), data)
+
+    def test_flash_price_is_shown_and_charged(self):
+        home = self.client.get(reverse("core:home"))
+        self.assertContains(home, "Flash sale")
+        self.assertContains(home, "-30%")
+        self.assertContains(home, "Only 4 left!")  # 5 or fewer left: urgent wording
+        page = self.client.get(self.pb.get_absolute_url())
+        self.assertContains(page, "GH₵ 35.00")
+        self.assertContains(page, "only 4 left at this price")
+        self.assertContains(page, "Save 30%")  # same discount as the card, against the normal price
+
+        self.place(2, expected_subtotal="70.00")
+        item = OrderItem.objects.get()
+        self.assertEqual((item.unit_price, item.line_total, item.flash_sale), (Decimal("35.00"), Decimal("70.00"), self.sale))
+        self.assertEqual(Order.objects.get().total, Decimal("90.00"))  # + 20 delivery
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.sold, 2)
+
+    def test_more_than_the_flash_units_left_pays_the_normal_price(self):
+        self.add(self.pb, 5)
+        cart = self.client.get(reverse("cart:detail"))
+        self.assertContains(cart, "Only 4 left at the flash price")
+        self.place(0)  # already in cart
+        item = OrderItem.objects.get()
+        self.assertEqual((item.unit_price, item.flash_sale), (Decimal("50.00"), None))
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.sold, 0)
+
+    def test_sale_not_running_means_normal_price(self):
+        cases = [
+            dict(starts_at=self.now + self.td(hours=1), ends_at=self.now + self.td(hours=2)),  # not started
+            dict(ends_at=self.now - self.td(minutes=1), starts_at=self.now - self.td(hours=2)),  # ended
+            dict(is_active=False),  # switched off
+            dict(sold=4),  # sold out
+        ]
+        for change in cases:
+            self.FlashSale.objects.filter(pk=self.sale.pk).update(
+                starts_at=self.now - self.td(hours=1), ends_at=self.now + self.td(hours=5), is_active=True, sold=0
+            )
+            self.FlashSale.objects.filter(pk=self.sale.pk).update(**change)
+            product = Product.objects.get(pk=self.pb.pk)
+            self.assertIsNone(product.flash_sale, change)
+            self.assertEqual(product.current_price, Decimal("50.00"), change)
+
+    def test_price_change_during_checkout_charges_nothing(self):
+        self.add(self.pb, 1)
+        self.client.get(reverse("orders:checkout"))  # customer sees 35.00
+        self.FlashSale.objects.filter(pk=self.sale.pk).update(ends_at=self.now)  # sale ends meanwhile
+        resp = self.place(0, expected_subtotal="35.00")
+        self.assertEqual(resp["Location"], reverse("cart:detail"))
+        self.assertFalse(Order.objects.exists())
+        self.assertContains(self.client.get(reverse("cart:detail")), "prices changed")
+
+    def test_checkout_page_carries_the_shown_subtotal(self):
+        self.add(self.pb, 2)
+        self.assertContains(self.client.get(reverse("orders:checkout")), 'name="expected_subtotal" value="70.00"')
+
+    def test_cancelling_gives_flash_units_back(self):
+        self.place(3)
+        order = Order.objects.get()
+        self.client.post(reverse("orders:cancel", args=[order.number]))
+        self.sale.refresh_from_db()
+        self.pb.refresh_from_db()
+        self.assertEqual((self.sale.sold, self.pb.stock), (0, 10))
+
+    def test_validation(self):
+        from django.core.exceptions import ValidationError
+        too_high = self.FlashSale(product=self.pb, sale_price=Decimal("50.00"), starts_at=self.now + self.td(days=1),
+                                  ends_at=self.now + self.td(days=2), quantity=1)
+        with self.assertRaisesMessage(ValidationError, "lower than the normal price"):
+            too_high.full_clean()
+        overlap = self.FlashSale(product=self.pb, sale_price=Decimal("30.00"), starts_at=self.now,
+                                 ends_at=self.now + self.td(days=1), quantity=1)
+        with self.assertRaisesMessage(ValidationError, "already has a flash sale"):
+            overlap.full_clean()
+
+    def test_listing_filters(self):
+        flash = self.client.get(reverse("catalog:product_list"), {"flash": 1})
+        self.assertEqual([p.pk for p in flash.context["page"]], [self.pb.pk])
+        on_sale = self.client.get(reverse("catalog:product_list"), {"on_sale": 1})
+        self.assertIn(self.pb.pk, [p.pk for p in on_sale.context["page"]])
+
+    def test_upcoming_sale_shows_a_starts_in_card(self):
+        self.FlashSale.objects.filter(pk=self.sale.pk).update(
+            starts_at=self.now + self.td(hours=3), ends_at=self.now + self.td(hours=6)
+        )
+        home = self.client.get(reverse("core:home"))
+        self.assertContains(home, "Starts in")
+        self.assertNotContains(home, "-30%")
+
+
+class BannerSliderTests(TestCase):
+    def setUp(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from core.models import Banner
+        self.Banner, self.now, self.td = Banner, timezone.now(), timedelta
+
+    def make(self, title, **kw):
+        return self.Banner.objects.create(title=title, **kw)
+
+    def test_without_banners_the_classic_hero_shows(self):
+        home = self.client.get(reverse("core:home"))
+        self.assertContains(home, "Everything you need, from sellers you can trust.")
+        self.assertNotContains(home, "data-slider")
+
+    def test_slider_shows_live_banners_in_order(self):
+        self.make("Second", sort_order=20, button_text="Shop", button_url="/shop/")
+        self.make("First", sort_order=10)
+        self.make("Switched off", is_active=False)
+        self.make("Not yet", starts_at=self.now + self.td(days=1))
+        self.make("Expired", ends_at=self.now - self.td(minutes=1))
+        self.make("Scheduled now", sort_order=30, starts_at=self.now - self.td(days=1), ends_at=self.now + self.td(days=1))
+        home = self.client.get(reverse("core:home"))
+        self.assertEqual([b.title for b in home.context["banners"]], ["First", "Second", "Scheduled now"])
+        html = home.content.decode()
+        self.assertIn("<h1>First</h1>", html)  # only the first slide is the page heading
+        self.assertIn("<h2>Second</h2>", html)
+        self.assertIn('aria-label="Go to slide 3: Scheduled now"', html)
+        self.assertIn("js/slider.js", html)
+        self.assertIn('href="/shop/">Shop</a>', html)
+        for hidden in ["Switched off", "Not yet", "Expired"]:
+            self.assertNotIn(hidden, html)
+
+    def test_single_banner_has_no_controls(self):
+        self.make("Only one")
+        home = self.client.get(reverse("core:home"))
+        self.assertContains(home, "<h1>Only one</h1>")
+        self.assertNotContains(home, "slider-dot")
+        self.assertNotContains(home, "js/slider.js")
+
+    def test_links_must_be_safe(self):
+        from django.core.exceptions import ValidationError
+
+        from core.models import validate_link
+        for ok in ["/shop/", "/shop/?flash=1", "https://example.com/x", ""]:
+            validate_link(ok)
+        for bad in ["javascript:alert(1)", "//evil.example", "data:text/html,hi", "shop"]:
+            with self.assertRaises(ValidationError, msg=bad):
+                validate_link(bad)
+
+    def test_validation(self):
+        from django.core.exceptions import ValidationError
+        cases = [
+            (dict(button_text="Go"), "button_url"),
+            (dict(starts_at=self.now, ends_at=self.now - self.td(hours=1)), "ends_at"),
+            (dict(show_text=False), "image"),
+        ]
+        for fields, error_field in cases:
+            with self.assertRaises(ValidationError) as ctx:
+                self.Banner(title="X", **fields).full_clean()
+            self.assertIn(error_field, ctx.exception.message_dict, fields)
+
+    def test_admin_pages(self):
+        admin_user = User.objects.create_superuser("boss@x.com", "boss-pass-123!")
+        self.client.force_login(admin_user)
+        self.make("In admin")
+        for url in [reverse("admin:core_banner_changelist"), reverse("admin:core_banner_add")]:
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+
+
+@override_settings(SMS_BACKEND="locmem")
+class SiteSettingsTests(TestCase):
+    def setUp(self):
+        from core.models import ContactPhone, SiteSettings
+        self.SiteSettings, self.ContactPhone = SiteSettings, ContactPhone
+        self.site = SiteSettings.load()[0]
+        sms.outbox.clear()
+
+    def edit(self, **fields):
+        for name, value in fields.items():
+            setattr(self.site, name, value)
+        self.site.save()
+
+    def test_defaults_show_name_and_rights_line_without_credit(self):
+        page = self.client.get(reverse("core:home"))
+        self.assertContains(page, f"© {timezone.now().year} Wanzam. All rights reserved.")
+        self.assertNotContains(page, "Designed by")
+        self.assertNotContains(page, "data-ticker")  # no phone numbers yet
+
+    def test_editing_settings_updates_every_page_and_texts(self):
+        self.edit(site_name="Kente Mart", copyright_text="Some rights reserved.", tagline="Made in Kumasi.",
+                  designed_by="Studio Ama", designed_by_url="https://studio.example")
+        page = self.client.get(reverse("core:home"))
+        self.assertContains(page, "Kente Mart")
+        self.assertContains(page, "Some rights reserved.")
+        self.assertContains(page, "Made in Kumasi.")
+        self.assertContains(page, '<a href="https://studio.example" target="_blank" rel="noopener">Studio Ama</a>', html=True)
+        self.assertContains(self.client.get(reverse("accounts:login")), "Kente Mart")
+        sms.send("0241234567", f"{self.SiteSettings.name()}: hello")
+        self.assertEqual(sms.outbox[-1]["message"], "Kente Mart: hello")
+
+    def test_credit_without_link_is_plain_text(self):
+        self.edit(designed_by="Studio Ama")
+        page = self.client.get(reverse("core:home"))
+        self.assertContains(page, "Designed by Studio Ama")
+        self.assertNotContains(page, 'rel="noopener">Studio Ama')
+
+    def test_phone_numbers_rotate_in_top_bar_and_fill_contact_page(self):
+        self.ContactPhone.objects.create(settings=self.site, label="Customer care", number="024 123 4567", is_whatsapp=True, sort_order=1)
+        self.ContactPhone.objects.create(settings=self.site, label="Sellers", number="020 765 4321", sort_order=2)
+        self.ContactPhone.objects.create(settings=self.site, label="Old line", number="055 000 0000", is_active=False)
+        home = self.client.get(reverse("core:home"))
+        self.assertContains(home, "data-ticker")
+        self.assertContains(home, 'href="tel:+233241234567"')
+        self.assertNotContains(home, "Old line")
+        contact = self.client.get(reverse("core:contact"))
+        self.assertContains(contact, "data-carousel")
+        self.assertContains(contact, "020 765 4321")
+        self.assertContains(contact, "https://wa.me/233241234567")
+        self.assertNotContains(contact, "https://wa.me/233207654321")  # not on WhatsApp
+        self.assertNotContains(contact, "Old line")
+
+    def test_bad_values_are_rejected(self):
+        from django.core.exceptions import ValidationError
+        self.site.designed_by_url = "javascript:alert(1)"
+        with self.assertRaises(ValidationError):
+            self.site.full_clean()
+        phone = self.ContactPhone(settings=self.site, label="Bad", number="12")
+        with self.assertRaises(ValidationError):
+            phone.full_clean()
+
+    def test_only_one_settings_row_and_admin_opens_it(self):
+        self.SiteSettings(site_name="Second").save()
+        self.assertEqual(self.SiteSettings.objects.count(), 1)
+        self.site.delete()
+        self.assertEqual(self.SiteSettings.objects.count(), 1)
+        self.client.force_login(User.objects.create_superuser("boss@x.com", "boss-pass-123!"))
+        response = self.client.get(reverse("admin:core_sitesettings_changelist"))
+        self.assertRedirects(response, reverse("admin:core_sitesettings_change", args=[1]))
+        self.assertEqual(self.client.get(response["Location"]).status_code, 200)
+        self.assertEqual(self.client.get(reverse("admin:core_sitesettings_add")).status_code, 403)

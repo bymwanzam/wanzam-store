@@ -1,0 +1,9 @@
+{% if parcel.status == "cancelled" %}<p class="note" style="margin:0">This booking was cancelled.</p>
+{% elif parcel.status == "awaiting_payment" %}<p class="note" style="margin:0">Waiting for payment. The parcel is booked as soon as it's paid.</p>
+{% else %}
+<ol class="progress" aria-label="Delivery progress">
+  {% for s in steps %}<li class="{% if s.done %}done{% endif %}{% if s.current %} current{% endif %}"><span class="dot"></span><span class="lbl">{{ s.label }}</span></li>{% endfor %}
+</ol>
+{% if parcel.status == "failed_attempt" %}<p class="note" style="margin:.8rem 0 0;background:#fdecec">We couldn't deliver it on the last attempt. We'll try again.</p>{% endif %}
+{% if parcel.status == "returned" %}<p class="note" style="margin:.8rem 0 0">This parcel was returned to the sender.</p>{% endif %}
+{% endif %}

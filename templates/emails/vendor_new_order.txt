@@ -1,0 +1,14 @@
+{% load shop %}{% autoescape off %}New order for {{ store.name }}: {{ order.number }}
+{% if paid %}PAID online - you can prepare and ship now.{% else %}Cash on delivery.{% endif %}
+
+Your items:
+{% for item in items %}- {{ item.quantity }} x {{ item.product_name }}: {{ item.line_total|money }}
+{% endfor %}
+You earn {{ earning|money }} after commission.
+
+Ship to: {{ order.full_name }}, {{ order.address }}, {{ order.city }}{% if order.region %}, {{ order.region }}{% endif %}
+Phone: {{ order.phone }}{% if order.notes %}
+Note: {{ order.notes }}{% endif %}
+
+Open in your dashboard: {{ url }}
+{% endautoescape %}

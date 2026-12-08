@@ -1,0 +1,24 @@
+{% extends "stores/_layout.html" %}
+{% block dash_title %}{% if creating %}New product{% else %}Edit {{ product.name }}{% endif %}{% endblock %}
+{% block dash %}
+<div class="breadcrumbs"><a href="{% url 'stores:product_list' %}">Products</a> › {% if creating %}New{% else %}{{ product.name }}{% endif %}</div>
+<h1>{% if creating %}Add a product{% else %}Edit product{% endif %}</h1>
+<form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}
+  {% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <div class="form-grid">
+    {% include "partials/field.html" with field=form.name span=1 %}
+    {% include "partials/field.html" with field=form.category %}
+    {% include "partials/field.html" with field=form.stock %}
+    {% include "partials/field.html" with field=form.price %}
+    {% include "partials/field.html" with field=form.compare_at_price %}
+    {% include "partials/field.html" with field=form.short_description span=1 %}
+    {% include "partials/field.html" with field=form.description span=1 %}
+    {% include "partials/field.html" with field=form.image span=1 %}
+    {% include "partials/field.html" with field=form.is_active span=1 %}
+  </div>
+  <div style="display:flex;gap:.6rem">
+    <button class="btn btn-brand" type="submit">{% if creating %}Add product{% else %}Save changes{% endif %}</button>
+    <a class="btn btn-ghost" href="{% url 'stores:product_list' %}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

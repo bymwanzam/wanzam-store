@@ -1,0 +1,87 @@
+{% load static shop %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ SITE_NAME }}{% endblock %}</title>
+  <meta name="robots" content="noindex">
+  {% include "partials/favicon.html" %}
+  <link rel="stylesheet" href="{% static 'css/wanzam.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app-shell.css' %}">
+  {% block extra_head %}{% endblock %}
+</head>
+{# Shared app layout: vendor dashboard, customer account, and (without the sidebar) cart and checkout. #}
+<body class="app-shell {% block body_class %}{% endblock %}">
+  <a class="sr-only" href="#main">Skip to content</a>
+
+  <header class="vx-header">
+    {% block menu_button %}
+    <button class="vx-menu" type="button" aria-label="Menu" aria-controls="vx-nav" aria-expanded="false" data-vx-menu>
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    {% endblock %}
+    <a class="vx-brand" href="{% block home_url %}{% url 'core:home' %}{% endblock %}">
+      {% include "partials/brand_mark.html" with cls="vx-logo" %}
+      <span class="vx-brand-text"><strong>{{ SITE_NAME }}</strong><small>{% block badge %}{% endblock %}</small></span>
+    </a>
+    <nav class="vx-top-links" aria-label="Account">
+      {% block top_links %}
+      <a href="{% url 'core:home' %}">Shop</a>
+      <a href="{% url 'accounts:profile' %}">My account</a>
+      {% endblock %}
+      {% if user.is_authenticated %}
+      {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
+      <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit">Log out</button></form>
+      <a class="vx-avatar" href="{% url 'accounts:profile' %}" aria-label="My account">{{ user.first_name|default:user.email|slice:":1"|upper }}</a>
+      {% else %}
+      <a class="vx-signin" href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}">Sign in</a>
+      {% endif %}
+    </nav>
+  </header>
+
+  <div class="vx-shell {% block shell_class %}{% endblock %}">
+    {% block sidebar %}
+    <nav class="vx-nav" id="vx-nav" aria-label="{% block nav_label %}Menu{% endblock %}">
+      {% block nav %}{% endblock %}
+      <div class="vx-nav-mobile">
+        <p class="vx-nav-label">Account</p>
+        <a href="{% url 'core:home' %}">{% include "partials/icon.html" with name="cart" %} Shop</a>
+        <a href="{% url 'accounts:profile' %}">{% include "partials/icon.html" with name="user" %} My account</a>
+        <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit">{% include "partials/icon.html" with name="return" %} Log out</button></form>
+      </div>
+      <div class="vx-nav-foot">
+        <strong>Need help?</strong>
+        <span>{% block help_text %}We're here to help.{% endblock %}</span>
+        <a href="{% url 'core:contact' %}">Contact support →</a>
+      </div>
+    </nav>
+    {% endblock %}
+
+    <main class="vx-main" id="main">
+      {% if messages %}
+      <ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>
+      {% endif %}
+      {% block main %}{% endblock %}
+    </main>
+  </div>
+  {% block menu_script %}
+  <div class="vx-scrim" data-vx-menu hidden></div>
+  <script>
+    (function () {
+      var nav = document.getElementById("vx-nav"), scrim = document.querySelector(".vx-scrim"),
+          button = document.querySelector("button[data-vx-menu]");
+      document.querySelectorAll("[data-vx-menu]").forEach(function (el) {
+        el.addEventListener("click", function () {
+          var open = !nav.classList.contains("open");
+          nav.classList.toggle("open", open);
+          scrim.hidden = !open;
+          button.setAttribute("aria-expanded", open);
+        });
+      });
+    })();
+  </script>
+  {% endblock %}
+  <script src="{% static 'js/countdown.js' %}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,11 @@
+{% extends "emails/_layout.html" %}{% load shop %}
+{% block body %}
+<h1 style="font-size:22px;margin:0 0 8px">New order for {{ store.name }}</h1>
+<p style="margin:0 0 12px;color:#3d414a">Order <strong>{{ order.number }}</strong> includes {{ items|length }} item{{ items|length|pluralize }} from your store.
+{% if paid %}The customer has <strong>paid online</strong>, so you can prepare and ship now.{% else %}The customer will pay <strong>cash on delivery</strong>.{% endif %}</p>
+{% include "emails/_items.html" %}
+<p style="margin:0;font-size:14px">You earn <strong>{{ earning|money }}</strong> after commission.</p>
+<p style="margin:16px 0 0;font-size:14px;color:#3d414a"><strong>Ship to:</strong><br>{{ order.full_name }}, {{ order.address }}, {{ order.city }}{% if order.region %}, {{ order.region }}{% endif %}<br>{{ order.phone }}{% if order.notes %}<br><em>Note: {{ order.notes }}</em>{% endif %}</p>
+{% include "emails/_button.html" with label="Open in your dashboard" %}
+{% endblock %}
+{% block footer %}You're receiving this because you sell on {{ SITE_NAME }}.{% endblock %}

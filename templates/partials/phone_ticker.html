@@ -1,0 +1,11 @@
+{# Top bar: the contact numbers take turns, one at a time. #}{% if contact_phones %}
+<div class="phone-ticker" data-ticker aria-label="Call us">
+  <span class="phone-ticker-icon" aria-hidden="true">{% include "partials/icon.html" with name="phone" %}</span>
+  <ul class="phone-ticker-list">
+    {% for p in contact_phones %}
+    <li{% if not forloop.first %} class="is-hidden"{% endif %}><a href="tel:{{ p.tel }}"><span class="phone-ticker-label">{{ p.label }}:</span> <strong>{{ p.number }}</strong></a></li>
+    {% endfor %}
+  </ul>
+  {% if contact_phones|length > 1 %}<a class="phone-ticker-more" href="{% url 'core:contact' %}">All numbers</a>{% endif %}
+</div>
+{% endif %}

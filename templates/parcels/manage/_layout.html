@@ -1,0 +1,28 @@
+{% extends "app_base.html" %}
+{# Dispatch desk and rider pages: the dashboard shell with a Parcels sidebar. #}
+{% block title %}{% block ops_title %}Parcels{% endblock %} · {{ SITE_NAME }} Parcels{% endblock %}
+{% block badge %}Parcels{% endblock %}
+{% block home_url %}{% if user.is_staff and perms.parcels.dispatch_parcel %}{% url 'parcels:dispatch' %}{% else %}{% url 'parcels:rider_jobs' %}{% endif %}{% endblock %}
+{% block nav_label %}Parcels{% endblock %}
+{% block help_text %}Questions about a delivery? Call dispatch.{% endblock %}
+
+{% block nav %}
+{% with u=request.resolver_match.url_name v=request.GET.view %}
+{% if user.is_staff and perms.parcels.dispatch_parcel %}
+<p class="vx-nav-label">Dispatch</p>
+<a href="{% url 'parcels:dispatch' %}"{% if u == "dispatch" and v != "unassigned" and v != "failed_attempt" %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="grid" %} Dispatch desk</a>
+<a href="{% url 'parcels:dispatch' %}?view=unassigned"{% if u == "dispatch" and v == "unassigned" %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="user" %} Needs a rider</a>
+<a href="{% url 'parcels:dispatch' %}?view=failed_attempt"{% if u == "dispatch" and v == "failed_attempt" %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="return" %} Failed attempts</a>
+{% endif %}
+{% if user.rider.is_active %}
+<p class="vx-nav-label">Rider</p>
+<a href="{% url 'parcels:rider_jobs' %}"{% if u == "rider_jobs" %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="truck" %} My deliveries</a>
+{% endif %}
+<p class="vx-nav-label">Shortcuts</p>
+<a href="{% url 'parcels:track' %}">{% include "partials/icon.html" with name="search" %} Track a parcel</a>
+<a href="{% url 'parcels:book' %}">{% include "partials/icon.html" with name="plus" %} Book a parcel</a>
+{% if user.is_staff %}<a href="{% url 'admin:parcels_parcel_changelist' %}">{% include "partials/icon.html" with name="settings" %} Parcels in admin</a>{% endif %}
+{% endwith %}
+{% endblock %}
+
+{% block main %}{% block ops %}{% endblock %}{% endblock %}

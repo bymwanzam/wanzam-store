@@ -1,0 +1,14 @@
+{% load shop %}{% autoescape off %}{{ headline }}
+
+{{ message }}
+
+Tracking number: {{ parcel.tracking_number }}
+From: {{ parcel.sender_name }}, {{ parcel.pickup_city }}
+To: {{ parcel.receiver_name }}, {{ parcel.delivery_city }}
+Contents: {{ parcel.description }}{% if not parcel.is_marketplace %}
+Price: {{ parcel.total|money }} ({{ parcel.get_payment_method_display }}){% endif %}
+
+Track it: {{ url }}
+
+{{ SITE_NAME }} Parcels
+{% endautoescape %}

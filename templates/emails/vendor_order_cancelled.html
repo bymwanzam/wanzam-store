@@ -1,0 +1,8 @@
+{% extends "emails/_layout.html" %}
+{% block body %}
+<h1 style="font-size:22px;margin:0 0 8px">Order {{ order.number }} was cancelled</h1>
+<p style="margin:0 0 12px;color:#3d414a"><strong>Please do not ship</strong> these items. The stock has been returned to your store automatically.</p>
+{% include "emails/_items.html" %}
+{% include "emails/_button.html" with label="Open in your dashboard" %}
+{% endblock %}
+{% block footer %}You're receiving this because you sell on {{ SITE_NAME }}.{% endblock %}

@@ -1,0 +1,86 @@
+{% extends "orders/_checkout_layout.html" %}{% load shop %}
+{% block title %}Your cart · {{ SITE_NAME }}{% endblock %}
+{% block checkout %}
+{% if lines %}
+<div class="vx-page-head">
+  <h1>Your cart</h1>
+  <span class="vx-muted">{{ item_count }} item{{ item_count|pluralize }}</span>
+</div>
+
+<div class="vx-checkout">
+  <div class="vx-checkout-main">
+    <div class="vx-card vx-freebar">
+      {% if free_left %}
+      <p><span class="vx-freebar-icon">{% include "partials/icon.html" with name="truck" %}</span> Add <strong>{{ free_left|money }}</strong> more for <strong>free delivery</strong>.</p>
+      {% else %}
+      <p><span class="vx-freebar-icon">{% include "partials/icon.html" with name="truck" %}</span> <strong>You've got free delivery!</strong></p>
+      {% endif %}
+      <div class="vx-progress" role="progressbar" aria-label="Progress to free delivery" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ free_percent }}"><span style="width:{{ free_percent }}%"></span></div>
+    </div>
+
+    <div class="vx-card vx-lines">
+      {% for line in lines %}
+      <div class="vx-line">
+        <a class="vx-line-img" href="{{ line.product.get_absolute_url }}">{% if line.product.image %}<img src="{{ line.product.image.url }}" alt="">{% else %}<span>{{ line.product.name|first }}</span>{% endif %}</a>
+        <div class="vx-line-info">
+          <a class="vx-line-name" href="{{ line.product.get_absolute_url }}">{{ line.product.name }}</a>
+          <span class="vx-sub">Sold by {{ line.product.store.name }}</span>
+          <span class="vx-line-price">{{ line.unit_price|money }} each
+            {% if line.flash_sale %}<span class="vx-chip-hot">⚡ Flash price</span>{% endif %}
+          </span>
+          {% if not line.flash_sale and line.flash_units_left %}
+          <span class="vx-warn">Only {{ line.flash_units_left }} left at the flash price of {{ line.product.flash_sale.sale_price|money }}. Lower the quantity to {{ line.flash_units_left }} to get it.</span>
+          {% endif %}
+          <form method="post" action="{% url 'cart:remove' line.product.pk %}">{% csrf_token %}<button class="vx-remove" type="submit">Remove</button></form>
+        </div>
+        <form method="post" action="{% url 'cart:update' line.product.pk %}" class="vx-qty" data-qty>{% csrf_token %}
+          <button type="button" data-step="-1" aria-label="One less {{ line.product.name }}">−</button>
+          <input type="number" name="quantity" value="{{ line.quantity }}" min="0" max="{{ line.product.stock }}" aria-label="Quantity for {{ line.product.name }}">
+          <button type="button" data-step="1" aria-label="One more {{ line.product.name }}"{% if line.quantity >= line.product.stock %} disabled{% endif %}>+</button>
+          <button class="vx-qty-save" type="submit">Update</button>
+        </form>
+        <strong class="vx-line-total">{{ line.total|money }}</strong>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <aside class="vx-card vx-summary">
+    <h2>Order summary</h2>
+    <dl>
+      <dt>Subtotal ({{ item_count }} item{{ item_count|pluralize }})</dt><dd>{{ subtotal|money }}</dd>
+      <dt>Delivery</dt><dd>{% if shipping %}{{ shipping|money }}{% else %}<span class="vx-free">Free</span>{% endif %}</dd>
+    </dl>
+    <div class="vx-total"><span>Total</span><strong>{{ total|money }}</strong></div>
+    <a class="btn btn-brand btn-block vx-cta" href="{% url 'orders:checkout' %}">Proceed to checkout →</a>
+    <a class="btn btn-ghost btn-block" href="{% url 'catalog:product_list' %}">Continue shopping</a>
+    {% if not user.is_authenticated %}<p class="vx-muted vx-center">You'll sign in or create an account at the next step.</p>{% endif %}
+  </aside>
+</div>
+{% else %}
+<div class="vx-card vx-empty">
+  <span class="vx-empty-icon">{% include "partials/icon.html" with name="cart" %}</span>
+  <h1>Your cart is empty</h1>
+  <p class="vx-muted">Find something you love and it will show up here.</p>
+  <a class="btn btn-brand" href="{% url 'catalog:product_list' %}">Start shopping</a>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // − / + change the quantity and save straight away; typing a number saves when you leave the box.
+  document.querySelectorAll("[data-qty]").forEach(function (form) {
+    var input = form.querySelector("input");
+    form.classList.add("js");
+    form.querySelectorAll("[data-step]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var max = parseInt(input.max || "9999", 10);
+        input.value = Math.min(max, Math.max(0, (parseInt(input.value, 10) || 0) + parseInt(button.dataset.step, 10)));
+        form.requestSubmit();
+      });
+    });
+    input.addEventListener("change", function () { form.requestSubmit(); });
+  });
+</script>
+{% endblock %}

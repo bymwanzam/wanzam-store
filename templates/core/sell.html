@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Sell on {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="hero" style="grid-template-columns:1fr">
+    <div class="hero-copy">
+      <span class="eyebrow">For sellers</span>
+      <h1>Grow your business on {{ SITE_NAME }}.</h1>
+      <p>Open your own store, list products in minutes, and reach customers across the country. We handle payments; you handle the products.</p>
+      {% if user.is_authenticated and user.store_or_none %}
+        <a class="btn" href="{% url 'stores:dashboard' %}">Go to your dashboard</a>
+      {% elif user.is_authenticated %}
+        <a class="btn" href="{% url 'stores:apply' %}">Open my store</a>
+      {% else %}
+        <a class="btn" href="{% url 'accounts:signup' %}?next={% url 'stores:apply' %}">Create an account to start</a>
+      {% endif %}
+    </div>
+  </section>
+  <div class="perks" style="grid-template-columns:repeat(3,1fr)">
+    <div class="perk">{% include "partials/icon.html" with name="store" %}<div><strong>1. Apply</strong><span>Tell us about your store</span></div></div>
+    <div class="perk">{% include "partials/icon.html" with name="shield" %}<div><strong>2. Get approved</strong><span>We review every seller</span></div></div>
+    <div class="perk">{% include "partials/icon.html" with name="box" %}<div><strong>3. Sell</strong><span>List products, ship orders</span></div></div>
+  </div>
+</div>
+{% endblock %}

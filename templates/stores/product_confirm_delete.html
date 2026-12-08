@@ -1,0 +1,12 @@
+{% extends "stores/_layout.html" %}
+{% block dash_title %}Delete {{ product.name }}{% endblock %}
+{% block dash %}
+<div class="card narrow" style="margin-top:0">
+  <h1>Delete "{{ product.name }}"?</h1>
+  <p class="muted">This removes it from your store. If customers have ordered it before, it will be hidden instead so their order history stays intact.</p>
+  <form method="post" style="display:flex;gap:.6rem">{% csrf_token %}
+    <button class="btn btn-danger" type="submit">Delete</button>
+    <a class="btn btn-ghost" href="{% url 'stores:product_list' %}">Keep it</a>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Contact {{ SITE_NAME }}{% endblock %}
+{% block body_class %}catalog contact-page{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="sx-hero">
+    <div class="sx-hero-text">
+      <nav class="sx-crumbs" aria-label="Breadcrumb"><a href="{% url 'core:home' %}">Home</a> <span>›</span> <span aria-current="page">Contact us</span></nav>
+      <h1>We're here to help</h1>
+      <p>Call, text or email us. We usually reply within one working day.{% if site.opening_hours %} Open {{ site.opening_hours }}.{% endif %}</p>
+    </div>
+    {% if site.contact_email %}<a class="btn sx-btn-white" href="mailto:{{ site.contact_email }}">Email us</a>{% endif %}
+  </section>
+
+  {% if contact_phones %}
+  <section class="section ct-carousel" data-carousel aria-roledescription="carousel" aria-label="Phone numbers">
+    <div class="section-head">
+      <div><span class="sx-eyebrow">Call us</span><h2>Phone numbers</h2></div>
+      <div class="ct-arrows">
+        <button type="button" data-prev aria-label="Previous number">‹</button>
+        <button type="button" data-next aria-label="Next number">›</button>
+      </div>
+    </div>
+    <ul class="ct-track" data-track>
+      {% for p in contact_phones %}
+      <li class="ct-slide" aria-roledescription="slide" aria-label="{{ forloop.counter }} of {{ contact_phones|length }}">
+        <div class="sx-card ct-phone">
+          <span class="ct-phone-icon">{% include "partials/icon.html" with name="phone" %}</span>
+          <span class="ct-phone-label">{{ p.label }}</span>
+          <a class="ct-phone-number" href="tel:{{ p.tel }}">{{ p.number }}</a>
+          <span class="ct-phone-actions">
+            <a class="btn btn-brand btn-sm" href="tel:{{ p.tel }}">Call</a>
+            {% if p.whatsapp_link %}<a class="btn btn-sm ct-wa" href="{{ p.whatsapp_link }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
+          </span>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    <div class="ct-dots" data-dots></div>
+  </section>
+  {% endif %}
+
+  <section class="section ct-grid">
+    {% if site.contact_email %}
+    <a class="sx-card ct-info" href="mailto:{{ site.contact_email }}">
+      <span class="perk-icon" style="--k:#ec407a" aria-hidden="true">@</span>
+      <span><span class="pc-label">Email</span><strong>{{ site.contact_email }}</strong></span>
+    </a>
+    {% endif %}
+    {% if site.whatsapp_link %}
+    <a class="sx-card ct-info" href="{{ site.whatsapp_link }}" target="_blank" rel="noopener">
+      <span class="perk-icon" style="--k:#22c55e">{% include "partials/icon.html" with name="phone" %}</span>
+      <span><span class="pc-label">WhatsApp</span><strong>{{ site.whatsapp }}</strong></span>
+    </a>
+    {% endif %}
+    {% if site.address %}
+    <div class="sx-card ct-info">
+      <span class="perk-icon" style="--k:#7c5cff">{% include "partials/icon.html" with name="store" %}</span>
+      <span><span class="pc-label">Visit us</span><strong>{{ site.address }}</strong></span>
+    </div>
+    {% endif %}
+    {% if site.opening_hours %}
+    <div class="sx-card ct-info">
+      <span class="perk-icon" style="--k:#00a9c0" aria-hidden="true">◷</span>
+      <span><span class="pc-label">Opening hours</span><strong>{{ site.opening_hours }}</strong></span>
+    </div>
+    {% endif %}
+  </section>
+
+  <div class="sx-card ct-note">
+    {% include "partials/icon.html" with name="shield" %}
+    <p>For questions about an order, please include your order number (it starts with WZ-). For a parcel, include the tracking number (it starts with WP).</p>
+  </div>
+</div>
+{% endblock %}

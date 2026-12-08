@@ -1,0 +1,60 @@
+{% extends "stores/_layout.html" %}{% load shop %}
+{% block dash_title %}Order {{ order.number }}{% endblock %}
+{% block dash %}
+<div class="breadcrumbs"><a href="{% url 'stores:order_list' %}">Orders</a> › {{ order.number }}</div>
+<h1>Order {{ order.number }}</h1>
+<p class="muted">Placed {{ order.created_at|date:"j F Y, H:i" }} · <span class="pill {{ order.status }}">{{ order.get_status_display }}</span> · {{ order.get_payment_method_display }}: <span class="pill {{ order.payment_status }}">{{ order.get_payment_status_display }}</span></p>
+{% if order.payment_method == "online" and not order.is_paid and order.status != "cancelled" %}
+<p class="note">Waiting for the customer's online payment. Don't ship until it shows as Paid.</p>
+{% endif %}
+
+<div class="two-col">
+  <div class="card">
+    <h2>Your items</h2>
+    <table class="table stack">
+      <thead><tr><th>Item</th><th>Qty</th><th>Status</th><th style="text-align:right">You earn</th></tr></thead>
+      <tbody>
+      {% for item in items %}
+        <tr>
+          <td><strong>{{ item.product_name }}</strong><br><span class="small muted">{{ item.unit_price|money }} each · commission {{ item.commission|money }}</span></td>
+          <td>{{ item.quantity }}</td>
+          <td>
+            <span class="pill {{ item.status }}">{{ item.get_status_display }}</span>
+            {% if order.status != "cancelled" %}
+            <div class="status-steps" style="margin-top:.4rem">
+              {% for next in item.allowed_next %}
+              <form method="post" action="{% url 'stores:item_status' item.pk %}"{% if next == "cancelled" %} onsubmit="return confirm('Cancel this item? Stock will be returned.')"{% endif %}>{% csrf_token %}
+                <input type="hidden" name="status" value="{{ next }}">
+                <button class="btn btn-sm {% if next == 'cancelled' %}btn-ghost{% else %}btn-teal{% endif %}" type="submit">{% if next == "processing" %}Accept{% elif next == "shipped" %}Mark shipped{% elif next == "delivered" %}Mark delivered{% else %}Cancel{% endif %}</button>
+              </form>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </td>
+          <td style="text-align:right;font-weight:700">{{ item.vendor_earning|money }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <aside>
+  <div class="card">
+    <h3>Ship to</h3>
+    <p style="margin:0">{{ order.full_name }}<br>{{ order.address }}<br>{{ order.city }}{% if order.region %}, {{ order.region }}{% endif %}<br><a href="tel:{{ order.phone }}" style="color:var(--teal-dark)">{{ order.phone }}</a></p>
+    {% if order.notes %}<p class="small muted" style="margin:.7rem 0 0">Note: {{ order.notes }}</p>{% endif %}
+  </div>
+  <div class="card">
+    <h3>{% include "partials/icon.html" with name="truck" %} {{ SITE_NAME }} Parcels</h3>
+    {% for p in parcels %}
+      <p class="small" style="margin:0 0 .6rem"><a class="tracking-link" href="{{ p.get_absolute_url }}">{{ p.tracking_number }}</a> <span class="pill {{ p.status }}">{{ p.get_status_display }}</span><br><span class="muted">{{ p.description|truncatechars:50 }}</span></p>
+    {% endfor %}
+    {% if can_ship %}
+      <p class="small muted">Let us deliver it: a rider collects from you and the customer's order updates itself. Delivery is already covered by the order.</p>
+      <a class="btn btn-teal btn-sm btn-block" href="{% url 'parcels:book' %}?order={{ order.number }}">Ship with {{ SITE_NAME }} Parcels</a>
+    {% elif not parcels %}
+      <p class="small muted" style="margin:0">Accept the items to ship them with {{ SITE_NAME }} Parcels.</p>
+    {% endif %}
+  </div>
+  </aside>
+</div>
+{% endblock %}

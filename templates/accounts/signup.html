@@ -1,0 +1,23 @@
+{% extends "accounts/_auth_layout.html" %}
+{% block title %}Create account · {{ SITE_NAME }}{% endblock %}
+{% block pitch_title %}Join {{ SITE_NAME }} in less than a minute.{% endblock %}
+{% block auth %}
+<div class="auth-head">
+  <h1>Create your account</h1>
+  <p class="vx-muted">It's free and takes less than a minute.</p>
+</div>
+<form method="post">{% csrf_token %}
+  {% if form.non_field_errors %}<div class="auth-error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+  <div class="form-grid">
+    {% include "partials/field.html" with field=form.first_name %}
+    {% include "partials/field.html" with field=form.last_name %}
+  </div>
+  {% include "partials/field.html" with field=form.email %}
+  {% include "partials/field.html" with field=form.phone %}
+  {% include "partials/field.html" with field=form.password1 %}
+  {% include "partials/field.html" with field=form.password2 %}
+  <button class="btn btn-brand btn-block auth-submit" type="submit">Create account</button>
+</form>
+<div class="auth-divider"><span>Already have an account?</span></div>
+<a class="btn btn-ghost btn-block auth-alt" href="{% url 'accounts:login' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}">Sign in</a>
+{% endblock %}

@@ -1,0 +1,54 @@
+{% extends "base.html" %}{% load static shop %}
+{% block title %}{% if parcel %}Parcel {{ parcel.tracking_number }}{% else %}Track a parcel{% endif %} · {{ SITE_NAME }} Parcels{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/parcels.css' %}">{% endblock %}
+{% block body_class %}catalog parcels{% endblock %}
+{% block content %}
+<div class="container pc-narrow">
+  <section class="sx-hero pc-hero-teal">
+    <div class="sx-hero-text">
+      <nav class="sx-crumbs" aria-label="Breadcrumb"><a href="{% url 'parcels:landing' %}">Parcels</a> <span>›</span> <span aria-current="page">Track</span></nav>
+      <h1>Track a parcel</h1>
+      <p>Enter the tracking number from your text message or label. It starts with WP.</p>
+      <form class="track-input pc-track-hero" action="{% url 'parcels:track' %}" method="get">
+        <label class="sr-only" for="id_number">Tracking number</label>
+        {{ track_form.number }}
+        <button class="btn pc-btn-teal" type="submit">Track</button>
+      </form>
+      {% if track_form.errors %}<ul class="errors pc-errors">{% for e in track_form.number.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+    </div>
+  </section>
+
+  {% if not_found %}
+  <div class="sx-card sx-empty pc-gap">
+    <span class="sx-empty-icon">{% include "partials/icon.html" with name="search" %}</span>
+    <h3>We couldn't find {{ not_found }}</h3>
+    <p class="muted">Check the number in your text message or on the label. Tracking numbers start with WP.</p>
+  </div>
+  {% endif %}
+
+  {% if parcel %}
+  <div class="sx-card pc-result pc-gap">
+    <div class="track-head">
+      <div>
+        <div class="pc-label">Tracking number</div>
+        <div class="tracking-no">{{ parcel.tracking_number }}</div>
+      </div>
+      <span class="pill {{ parcel.status }}">{{ parcel.get_status_display }}</span>
+    </div>
+    <div class="pc-route">
+      <span><small>From</small><strong>{{ parcel.pickup_city|default:"Hub" }}</strong></span>
+      <i aria-hidden="true"></i>
+      <span><small>To</small><strong>{{ parcel.delivery_city }}</strong></span>
+    </div>
+    <p class="pc-for">For {{ parcel.receiver_short_name }} · {{ parcel.get_route_display }}{% if parcel.fragile %} · Fragile{% endif %}</p>
+    {% include "parcels/_progress.html" %}
+    {% include "parcels/_map.html" %}
+  </div>
+  <div class="sx-card sx-panel pc-gap">
+    <div class="sx-panel-head"><span class="sx-eyebrow">Every step</span><h2>History</h2></div>
+    {% include "parcels/_timeline.html" %}
+  </div>
+  {% if is_mine %}<p class="pc-gap"><a class="btn btn-ghost" href="{% url 'parcels:detail' parcel.tracking_number %}">See full details →</a></p>{% endif %}
+  {% endif %}
+</div>
+{% endblock %}

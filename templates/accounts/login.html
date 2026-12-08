@@ -1,0 +1,18 @@
+{% extends "accounts/_auth_layout.html" %}
+{% block title %}Sign in · {{ SITE_NAME }}{% endblock %}
+{% block auth %}
+<div class="auth-head">
+  <h1>Welcome back</h1>
+  <p class="vx-muted">Sign in to track orders and check out faster.</p>
+</div>
+<form method="post">{% csrf_token %}
+  {% if form.non_field_errors %}<div class="auth-error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+  {% include "partials/field.html" with field=form.username %}
+  {% include "partials/field.html" with field=form.password %}
+  <p class="auth-forgot"><a href="{% url 'accounts:password_reset' %}">Forgot your password?</a></p>
+  <input type="hidden" name="next" value="{{ next }}">
+  <button class="btn btn-brand btn-block auth-submit" type="submit">Sign in</button>
+</form>
+<div class="auth-divider"><span>New to {{ SITE_NAME }}?</span></div>
+<a class="btn btn-ghost btn-block auth-alt" href="{% url 'accounts:signup' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Create an account</a>
+{% endblock %}

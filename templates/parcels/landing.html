@@ -1,0 +1,115 @@
+{% extends "base.html" %}{% load static shop %}
+{% block title %}{{ SITE_NAME }} Parcels: send a parcel anywhere in Ghana{% endblock %}
+{% block description %}Send parcels across Ghana with {{ SITE_NAME }} Parcels. Doorstep pickup, live tracking, SMS updates, and pay with Mobile Money or cash.{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/parcels.css' %}">{% endblock %}
+{% block body_class %}catalog parcels{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="pc-hero">
+    <div class="pc-hero-copy">
+      <span class="sx-eyebrow sx-eyebrow-light">{{ SITE_NAME }} Parcels</span>
+      <h1>Send anything, anywhere in Ghana.</h1>
+      <p>Doorstep pickup, live tracking and text updates for you and the receiver. No {{ SITE_NAME }} order needed.</p>
+      <div class="pc-hero-actions">
+        <a class="btn sx-btn-white" href="{% url 'parcels:book' %}">{% include "partials/icon.html" with name="box" %} Send a parcel</a>
+        <a class="btn sx-btn-glass" href="#price">Check a price</a>
+      </div>
+    </div>
+    <form class="pc-track-card" action="{% url 'parcels:track' %}" method="get">
+      <span class="pc-track-icon">{% include "partials/icon.html" with name="search" %}</span>
+      <h2>Track a parcel</h2>
+      <p>Enter the tracking number from your text message or label.</p>
+      <div class="track-input">
+        <label class="sr-only" for="id_number">Tracking number</label>
+        {{ track_form.number }}
+        <button class="btn pc-btn-teal" type="submit">Track</button>
+      </div>
+    </form>
+  </section>
+
+  <div class="perks pc-perks">
+    <div class="perk"><span class="perk-icon">{% include "partials/icon.html" with name="truck" %}</span><div><strong>Doorstep pickup</strong><span>Or drop off at a hub and save {{ pickup_fee|money }}</span></div></div>
+    <div class="perk"><span class="perk-icon">{% include "partials/icon.html" with name="phone" %}</span><div><strong>SMS at every step</strong><span>For you and the receiver</span></div></div>
+    <div class="perk"><span class="perk-icon">{% include "partials/icon.html" with name="shield" %}</span><div><strong>Optional insurance</strong><span>Cover what's inside</span></div></div>
+    <div class="perk"><span class="perk-icon">{% include "partials/icon.html" with name="return" %}</span><div><strong>Pay your way</strong><span>MoMo, card, or cash on either end</span></div></div>
+  </div>
+
+  <section class="section pc-price" id="price">
+    <div class="sx-card sx-panel">
+      <div class="sx-panel-head"><span class="sx-eyebrow">Instant quote</span><h2>Check a price</h2></div>
+      <form method="get" action="#price" class="form-grid" novalidate>
+        <input type="hidden" name="pickup_method" value="pickup">
+        {% include "partials/field.html" with field=quote_form.pickup_region %}
+        {% include "partials/field.html" with field=quote_form.pickup_city %}
+        {% include "partials/field.html" with field=quote_form.delivery_region %}
+        {% include "partials/field.html" with field=quote_form.delivery_city %}
+        {% include "partials/field.html" with field=quote_form.size %}
+        {% include "partials/field.html" with field=quote_form.weight_kg %}
+        <div class="span-2"><button class="btn btn-brand pc-btn" type="submit">Get price</button></div>
+      </form>
+      {% if result %}
+      <div class="quote-result">
+        <div>
+          <div class="pc-quote-route">{{ result.route_label }} · {{ result.eta }}</div>
+          <div class="big">{{ result.delivery_fee|money }}</div>
+          <div class="small">When you drop it off at a hub. Doorstep pickup adds {{ result.pickup_fee|money }}. Charged as {{ result.charged_weight_kg }} kg.</div>
+        </div>
+        <a class="btn sx-btn-white" href="{% url 'parcels:book' %}?{{ request.GET.urlencode }}">Book it →</a>
+      </div>
+      {% endif %}
+    </div>
+    <aside class="sx-card sx-panel">
+      <div class="sx-panel-head"><span class="sx-eyebrow">Simple pricing</span><h2>Prices</h2></div>
+      <ul class="pc-rates">
+        {% for r in rates %}
+        <li>
+          <span class="pc-rate-icon">{% include "partials/icon.html" with name="truck" %}</span>
+          <span class="pc-rate-name"><strong>{{ r.get_route_display }}</strong><span>{{ r.eta }} · +{{ r.per_extra_kg|money }} per extra kg</span></span>
+          <span class="pc-rate-price"><small>up to 2 kg</small><strong>{{ r.base_fee|money }}</strong></span>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="small muted" style="margin:.9rem 0 0">Bulky parcels are charged at least: medium 3 kg, large 8 kg. Up to 30 kg per parcel.</p>
+    </aside>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><div><span class="sx-eyebrow">Four steps</span><h2>How it works</h2></div></div>
+    <ol class="pc-steps">
+      <li><span class="pc-step-no">1</span><h3>Book online</h3><p>Tell us who it's for and roughly what it weighs. You'll see the price before you book.</p></li>
+      <li><span class="pc-step-no">2</span><h3>We collect it</h3><p>A rider picks it up from you, or you drop it at a hub. Write the tracking number on it or print the label.</p></li>
+      <li><span class="pc-step-no">3</span><h3>Track it live</h3><p>You and the receiver get a text at each step and can follow it online.</p></li>
+      <li><span class="pc-step-no">4</span><h3>Delivered</h3><p>The rider calls ahead, hands it over and records who received it.</p></li>
+    </ol>
+  </section>
+
+  {% if hubs %}
+  <section class="section">
+    <div class="section-head"><div><span class="sx-eyebrow">Save the pickup fee</span><h2>Drop-off hubs</h2></div></div>
+    <div class="pc-hubs">
+      {% for h in hubs %}
+      <div class="sx-card pc-hub">
+        <span class="pc-hub-icon">{% include "partials/icon.html" with name="store" %}</span>
+        <div>
+          <h3>{{ h.name }}</h3>
+          <p>{{ h.address }}, {{ h.city }}</p>
+          <p class="pc-hub-meta">{{ h.opening_hours }}{% if h.phone %} · <a href="tel:{{ h.phone }}">{{ h.phone }}</a>{% endif %}</p>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="section sell-hero">
+    <div>
+      <span class="sx-eyebrow sx-eyebrow-light">For sellers</span>
+      <h2>Selling on {{ SITE_NAME }}?</h2>
+      <p>Ship your orders with {{ SITE_NAME }} Parcels straight from your vendor dashboard. Delivery is already covered by the order, and the customer's order updates itself as the parcel moves.</p>
+    </div>
+    <div class="sell-hero-actions">
+      <a class="btn sx-btn-white" href="{% url 'stores:order_list' %}">Go to my orders</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

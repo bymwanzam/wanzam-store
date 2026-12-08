@@ -1,0 +1,107 @@
+from django.contrib import messages
+from django.contrib.auth import login
+from django.contrib.auth.decorators import login_required
+from django.conf import settings
+from django.contrib.auth.views import LoginView, PasswordResetView
+from django.shortcuts import redirect, render
+from django.urls import reverse_lazy
+from django.utils.http import url_has_allowed_host_and_scheme
+
+from core.models import SiteSettings
+
+from . import ratelimit as rl
+from .forms import LoginForm, ProfileForm, ResetForm, SignUpForm
+
+
+class ResetPasswordView(PasswordResetView):
+    form_class = ResetForm
+    template_name = "accounts/password_reset_form.html"
+    email_template_name = "emails/password_reset.txt"
+    html_email_template_name = "emails/password_reset.html"
+    subject_template_name = "emails/password_reset_subject.txt"
+    success_url = reverse_lazy("accounts:password_reset_done")
+
+    @property
+    def extra_email_context(self):
+        # Read at send time so links always use the configured public address.
+        return {"SITE_NAME": SiteSettings.name(), "SITE_URL": settings.SITE_URL}
+
+    def form_valid(self, form):
+        ip = rl.client_ip(self.request)
+        if rl.is_blocked(rl.RESET_PER_IP, ip):
+            form.add_error(None, f"Too many reset requests. Please wait {rl.RESET_PER_IP.minutes} minutes and try again.")
+            return self.render_to_response(self.get_context_data(form=form), status=429)
+        rl.hit(rl.RESET_PER_IP, ip)
+        email = form.cleaned_data["email"]
+        if rl.is_blocked(rl.RESET_PER_EMAIL, email):
+            # Same response as normal so this can't reveal anything; just don't send more emails.
+            return redirect(self.get_success_url())
+        rl.hit(rl.RESET_PER_EMAIL, email)
+        return super().form_valid(form)
+
+
+class SignInView(LoginView):
+    template_name = "accounts/login.html"
+    authentication_form = LoginForm
+    redirect_authenticated_user = True
+
+    def form_invalid(self, form):
+        response = super().form_invalid(form)
+        if form.rate_limited:
+            response.status_code = 429
+        return response
+
+
+def signup(request):
+    if request.user.is_authenticated:
+        return redirect("core:home")
+    form = SignUpForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        user = form.save()
+        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        messages.success(request, f"Welcome to Wanzam, {user.first_name}!")
+        nxt = request.GET.get("next")
+        if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}):
+            return redirect(nxt)
+        return redirect("core:home")
+    return render(request, "accounts/signup.html", {"form": form})
+
+
+@login_required
+def profile(request):
+    form = ProfileForm(request.POST or None, instance=request.user)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Your details were saved.")
+        return redirect("accounts:profile")
+    return render(request, "accounts/profile.html", {"form": form, **_overview(request.user)})
+
+
+def _overview(user):
+    """Figures for the account home page."""
+    from django.db.models import Count, Q, Sum
+
+    from orders.models import Order
+    from parcels.models import Parcel
+
+    O, P = Order.Status, Parcel.Status
+    orders = user.orders.all()
+    counts = orders.aggregate(
+        total=Count("id"),
+        active=Count("id", filter=Q(status__in=[O.PENDING, O.PROCESSING, O.SHIPPED])),
+        to_pay=Count("id", filter=Q(payment_method=Order.PaymentMethod.ONLINE, payment_status__in=[
+            Order.PaymentStatus.UNPAID, Order.PaymentStatus.FAILED]) & ~Q(status=O.CANCELLED)),
+        delivered=Count("id", filter=Q(status=O.DELIVERED)),
+    )
+    spent = orders.exclude(status=O.CANCELLED).filter(
+        Q(payment_status=Order.PaymentStatus.PAID) | Q(status=O.DELIVERED)
+    ).aggregate(s=Sum("total"))["s"] or 0
+    parcels = Parcel.objects.filter(sender=user)
+    moving = [P.BOOKED, P.PICKED_UP, P.IN_TRANSIT, P.OUT_FOR_DELIVERY, P.FAILED_ATTEMPT]
+    return {
+        "recent_orders": orders.prefetch_related("items")[:5],
+        "order_counts": counts,
+        "spent": spent,
+        "parcels_moving": parcels.filter(status__in=moving).count(),
+        "recent_parcels": parcels.filter(status__in=moving + [P.AWAITING_PAYMENT])[:3],
+    }

@@ -1,0 +1,28 @@
+{% extends "accounts/_layout.html" %}{% load shop %}
+{% block title %}My orders · {{ SITE_NAME }}{% endblock %}
+{% block account %}
+<div class="container">
+  <div class="page-head"><h1>My orders</h1></div>
+  {% if orders %}
+  <div class="card">
+    <table class="table stack">
+      <thead><tr><th>Order</th><th>Date</th><th>Items</th><th>Status</th><th>Payment</th><th style="text-align:right">Total</th></tr></thead>
+      <tbody>
+      {% for order in orders %}
+        <tr>
+          <td><a href="{{ order.get_absolute_url }}" style="font-weight:700;color:var(--teal-dark)">{{ order.number }}</a></td>
+          <td>{{ order.created_at|date:"j M Y" }}</td>
+          <td>{{ order.items.all|length }}</td>
+          <td><span class="pill {{ order.status }}">{{ order.get_status_display }}</span></td>
+          <td><span class="pill {{ order.payment_status }}">{{ order.get_payment_status_display }}</span></td>
+          <td style="text-align:right;font-weight:700">{{ order.total|money }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card empty">{% include "partials/icon.html" with name="box" %}<h2>No orders yet</h2><a class="btn btn-brand" href="{% url 'catalog:product_list' %}">Start shopping</a></div>
+  {% endif %}
+</div>
+{% endblock %}

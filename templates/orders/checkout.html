@@ -1,0 +1,63 @@
+{% extends "orders/_checkout_layout.html" %}{% load shop %}
+{% block title %}Checkout · {{ SITE_NAME }}{% endblock %}
+{% block checkout %}
+<div class="vx-page-head"><h1>Delivery &amp; payment</h1><span class="vx-muted">Signed in as {{ user.email }}</span></div>
+
+<form method="post" class="vx-checkout">{% csrf_token %}
+  <input type="hidden" name="expected_subtotal" value="{{ subtotal|stringformat:'s' }}">
+  <div class="vx-checkout-main">
+    {% if form.non_field_errors %}<ul class="messages"><li class="error">{{ form.non_field_errors|join:" " }}</li></ul>{% endif %}
+    <div class="vx-card">
+      <div class="vx-section-title"><span class="vx-num">1</span><div><h2>Where should we deliver?</h2><p class="vx-muted">We'll call this number when your order is on its way.</p></div></div>
+      <div class="form-grid">
+        {% include "partials/field.html" with field=form.full_name span=1 %}
+        {% include "partials/field.html" with field=form.phone %}
+        {% include "partials/field.html" with field=form.email %}
+        {% include "partials/field.html" with field=form.address span=1 %}
+        {% include "partials/field.html" with field=form.city %}
+        {% include "partials/field.html" with field=form.region %}
+        {% include "partials/field.html" with field=form.notes span=1 %}
+      </div>
+    </div>
+
+    <div class="vx-card">
+      <div class="vx-section-title"><span class="vx-num">2</span><div><h2>How would you like to pay?</h2><p class="vx-muted">You can pay online now, or in cash when it arrives.</p></div></div>
+      <div class="vx-pay-options">
+        {% for radio in form.payment_method %}
+        <label class="vx-pay" for="{{ radio.id_for_label }}">
+          {{ radio.tag }}
+          <span class="vx-pay-icon">{% if radio.data.value == "cod" %}{% include "partials/icon.html" with name="truck" %}{% else %}{% include "partials/icon.html" with name="phone" %}{% endif %}</span>
+          <span class="vx-pay-text">
+            <strong>{{ radio.choice_label }}</strong>
+            <span>{% if radio.data.value == "cod" %}Pay in cash when your order is delivered.{% else %}MTN MoMo, Telecel Cash, AT Money, Visa or Mastercard. You'll pay securely on PaySwitch.{% endif %}</span>
+            {% if radio.data.value != "cod" %}<span class="vx-pay-chips"><i>MTN MoMo</i><i>Telecel Cash</i><i>AT Money</i><i>Visa</i><i>Mastercard</i></span>{% endif %}
+          </span>
+          <span class="vx-pay-check" aria-hidden="true"></span>
+        </label>
+        {% endfor %}
+      </div>
+      {% if form.payment_method.errors %}<ul class="errors">{% for e in form.payment_method.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+    </div>
+  </div>
+
+  <aside class="vx-card vx-summary">
+    <div class="vx-card-head"><h2>Your order</h2><a class="vx-link" href="{% url 'cart:detail' %}">Edit cart</a></div>
+    <ul class="vx-mini-lines">
+      {% for line in lines %}
+      <li>
+        <span class="vx-line-img vx-line-img-sm">{% if line.product.image %}<img src="{{ line.product.image.url }}" alt="">{% else %}<span>{{ line.product.name|first }}</span>{% endif %}<b>{{ line.quantity }}</b></span>
+        <span class="vx-mini-name"><strong>{{ line.product.name }}</strong><span class="vx-sub">{{ line.quantity }} × {{ line.unit_price|money }}{% if line.flash_sale %} · <span class="vx-hot-text">⚡ Flash</span>{% endif %}</span></span>
+        <strong>{{ line.total|money }}</strong>
+      </li>
+      {% endfor %}
+    </ul>
+    <dl>
+      <dt>Subtotal</dt><dd>{{ subtotal|money }}</dd>
+      <dt>Delivery</dt><dd>{% if shipping %}{{ shipping|money }}{% else %}<span class="vx-free">Free</span>{% endif %}</dd>
+    </dl>
+    <div class="vx-total"><span>Total</span><strong>{{ total|money }}</strong></div>
+    <button class="btn btn-brand btn-block vx-cta" type="submit">{% include "partials/icon.html" with name="shield" %} Place order</button>
+    <p class="vx-muted vx-center">By placing your order you agree to our terms of sale.</p>
+  </aside>
+</form>
+{% endblock %}

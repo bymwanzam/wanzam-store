@@ -1,0 +1,14 @@
+{% extends "emails/_layout.html" %}{% load shop %}
+{% block body %}
+<h1 style="font-size:22px;margin:0 0 8px">{{ headline }}</h1>
+<p style="margin:0 0 16px;color:#3d414a">{{ message }}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #ebe5df;border-radius:10px;font-size:14px">
+  <tr><td style="padding:12px 14px;border-bottom:1px solid #ebe5df;color:#6b7079">Tracking number</td><td style="padding:12px 14px;border-bottom:1px solid #ebe5df;font-weight:800;font-family:Consolas,monospace;letter-spacing:2px">{{ parcel.tracking_number }}</td></tr>
+  <tr><td style="padding:12px 14px;border-bottom:1px solid #ebe5df;color:#6b7079">From</td><td style="padding:12px 14px;border-bottom:1px solid #ebe5df">{{ parcel.sender_name }}, {{ parcel.pickup_city }}</td></tr>
+  <tr><td style="padding:12px 14px;border-bottom:1px solid #ebe5df;color:#6b7079">To</td><td style="padding:12px 14px;border-bottom:1px solid #ebe5df">{{ parcel.receiver_name }}, {{ parcel.delivery_city }}</td></tr>
+  <tr><td style="padding:12px 14px;{% if not parcel.is_marketplace %}border-bottom:1px solid #ebe5df;{% endif %}color:#6b7079">Contents</td><td style="padding:12px 14px;{% if not parcel.is_marketplace %}border-bottom:1px solid #ebe5df{% endif %}">{{ parcel.description }}</td></tr>
+  {% if not parcel.is_marketplace %}<tr><td style="padding:12px 14px;color:#6b7079">Price</td><td style="padding:12px 14px">{{ parcel.total|money }} <span style="color:#6b7079">({{ parcel.get_payment_method_display }})</span></td></tr>{% endif %}
+</table>
+{% include "emails/_button.html" with label="Track your parcel" %}
+{% endblock %}
+{% block footer %}You're receiving this because a parcel was booked with {{ SITE_NAME }} Parcels.{% endblock %}

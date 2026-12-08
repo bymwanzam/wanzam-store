@@ -1,0 +1,13 @@
+<ol class="timeline">
+  {% for e in events %}
+  <li class="{% if forloop.first %}latest{% endif %}{% if not e.is_public %} internal{% endif %}">
+    <div class="when">{{ e.created_at|date:"D j M" }}<br><span>{{ e.created_at|date:"H:i" }}</span></div>
+    <div>
+      <strong>{{ e.get_status_display }}</strong>{% if e.location %} <span class="muted">· {{ e.location }}</span>{% endif %}{% if not e.is_public %} <span class="pill">Staff only</span>{% endif %}
+      {% if e.note %}<div class="small muted">{{ e.note }}</div>{% endif %}
+      {% if show_staff and e.created_by %}<div class="small muted">by {{ e.created_by }}</div>{% endif %}
+    </div>
+  </li>
+  {% empty %}<li><div></div><div class="muted">No updates yet.</div></li>
+  {% endfor %}
+</ol>

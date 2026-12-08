@@ -1,0 +1,103 @@
+{% extends "stores/_layout.html" %}{% load shop %}
+{% block dash_title %}Overview{% endblock %}
+{% block dash %}
+<section class="vx-hero">
+  <div>
+    <p class="vx-eyebrow">{% now "l, j F Y" %}</p>
+    <h1>{% now "G" as hour %}{% if hour|add:0 < 12 %}Good morning{% elif hour|add:0 < 17 %}Good afternoon{% else %}Good evening{% endif %}, {{ user.first_name|default:store.name }}</h1>
+    <p class="vx-hero-sub">{% if to_fulfil %}You have {{ to_fulfil }} item{{ to_fulfil|pluralize }} waiting to be packed and shipped.{% else %}You're all caught up. Nice work!{% endif %}</p>
+  </div>
+  <div class="vx-hero-actions">
+    <a class="vx-btn vx-btn-light" href="{% url 'stores:order_list' %}?status=pending">{% include "partials/icon.html" with name="list" %} Orders to fulfil</a>
+    <a class="vx-btn vx-btn-white" href="{% url 'stores:product_create' %}">{% include "partials/icon.html" with name="plus" %} Add product</a>
+  </div>
+</section>
+
+<section class="vx-kpis" aria-label="Key figures">
+  <div class="vx-kpi vx-kpi-pink">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="cart" %}</span>
+    <span class="vx-kpi-label">Sales today</span>
+    <span class="vx-kpi-value">{{ today_sales|money }}</span>
+    <span class="vx-kpi-foot">{{ today_orders }} order{{ today_orders|pluralize }}</span>
+  </div>
+  <div class="vx-kpi vx-kpi-orange">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="shield" %}</span>
+    <span class="vx-kpi-label">Your earnings</span>
+    <span class="vx-kpi-value">{{ earned|money }}</span>
+    <span class="vx-kpi-foot">From delivered items, after commission</span>
+  </div>
+  <a class="vx-kpi vx-kpi-teal" href="{% url 'stores:order_list' %}?status=pending">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="truck" %}</span>
+    <span class="vx-kpi-label">Items to fulfil</span>
+    <span class="vx-kpi-value">{{ to_fulfil }}</span>
+    <span class="vx-kpi-foot">{{ pending_count }} new · {{ processing_count }} being prepared</span>
+  </a>
+  <a class="vx-kpi vx-kpi-violet" href="{% url 'stores:product_list' %}">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="box" %}</span>
+    <span class="vx-kpi-label">Products</span>
+    <span class="vx-kpi-value">{{ product_count }}</span>
+    <span class="vx-kpi-foot">{% if out_of_stock %}<b class="vx-bad">{{ out_of_stock }} sold out</b>{% else %}All in stock{% endif %} · {{ net|money }} sold in total</span>
+  </a>
+</section>
+
+{% if out_of_stock or pending_count %}
+<section class="vx-alerts" aria-label="Needs attention">
+  {% if pending_count %}<a class="vx-alert" href="{% url 'stores:order_list' %}?status=pending">{% include "partials/icon.html" with name="list" %}<span><b>{{ pending_count }}</b> new item{{ pending_count|pluralize }} to confirm. Customers are waiting.</span><span class="vx-arrow">→</span></a>{% endif %}
+  {% if out_of_stock %}<a class="vx-alert" href="{% url 'stores:product_list' %}">{% include "partials/icon.html" with name="box" %}<span><b>{{ out_of_stock }}</b> listed product{{ out_of_stock|pluralize }} sold out. Restock to keep selling.</span><span class="vx-arrow">→</span></a>{% endif %}
+</section>
+{% endif %}
+
+<section class="vx-grid-2">
+  <div class="vx-card">
+    <div class="vx-card-head">
+      <div><h2>Sales, last 14 days</h2><p class="vx-muted">{{ chart_total|money }} in total · today in pink</p></div>
+    </div>
+    <div class="vx-chart" role="img" aria-label="Daily sales for the last 14 days, {{ chart_total|money }} in total">
+      {% for day in chart %}
+      <div class="vx-bar-col" title="{{ day.date|date:'D j M' }}: {{ day.total|money }} ({{ day.orders }} order{{ day.orders|pluralize }})">
+        <div class="vx-bar-track"><div class="vx-bar{% if forloop.last %} vx-bar-today{% endif %}" style="height:{{ day.height }}%"></div></div>
+        <span class="vx-bar-label{% if forloop.last %} is-today{% endif %}">{{ day.date|date:"j" }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="vx-card">
+    <div class="vx-card-head"><h2>Low stock</h2><a class="vx-link" href="{% url 'stores:product_list' %}">All products →</a></div>
+    {% if low_stock %}
+    <ul class="vx-stock">
+      {% for p in low_stock %}
+      <li>
+        <span class="vx-thumb">{% if p.image %}<img src="{{ p.image.url }}" alt="">{% else %}{{ p.name|first }}{% endif %}</span>
+        <a href="{% url 'stores:product_edit' p.pk %}">{{ p.name|truncatechars:34 }}</a>
+        <span class="vx-pill {% if p.stock == 0 %}vx-pill-cancelled{% else %}vx-pill-pending{% endif %}">{% if p.stock == 0 %}Sold out{% else %}{{ p.stock }} left{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="vx-empty-mini">{% include "partials/icon.html" with name="shield" %}<span>All products are well stocked.</span></div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="vx-card">
+  <div class="vx-card-head"><h2>Recent orders</h2><a class="vx-link" href="{% url 'stores:order_list' %}">All orders →</a></div>
+  {% if recent_items %}
+  <table class="table vx-table stack">
+    <thead><tr><th>Order</th><th>Item</th><th>Status</th><th class="num">Amount</th></tr></thead>
+    <tbody>
+    {% for item in recent_items %}
+      <tr>
+        <td data-label="Order"><a class="vx-strong-link" href="{% url 'stores:order_detail' item.order.number %}">{{ item.order.number }}</a><span class="vx-sub">{{ item.order.created_at|date:"j M, H:i" }}</span></td>
+        <td data-label="Item">{{ item.quantity }} × {{ item.product_name }}</td>
+        <td data-label="Status"><span class="vx-pill vx-pill-{{ item.status }}">{{ item.get_status_display }}</span></td>
+        <td data-label="Amount" class="num"><strong>{{ item.line_total|money }}</strong></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="vx-empty-mini">{% include "partials/icon.html" with name="list" %}<span>No orders yet. They'll appear here as soon as customers buy your products.</span></div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,47 @@
+{% load static shop %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Label {{ parcel.tracking_number }}</title>
+  <style>
+    body { font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; margin: 0; padding: 24px; color: #111; background: #f3f0ec; }
+    .label { width: 100mm; min-height: 140mm; margin: 0 auto; background: #fff; border: 2px solid #111; border-radius: 6px; display: flex; flex-direction: column; }
+    .row { padding: 10px 12px; border-bottom: 2px solid #111; }
+    .row:last-child { border-bottom: 0; }
+    .brand { display: flex; justify-content: space-between; align-items: center; font-weight: 900; font-size: 20px; }
+    .brand small { font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+    .tn { font: 800 30px/1.1 ui-monospace, Consolas, monospace; letter-spacing: .12em; text-align: center; padding: 16px 12px; }
+    .tn small { display: block; font: 600 11px system-ui; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 4px; }
+    h4 { margin: 0 0 4px; font-size: 10px; text-transform: uppercase; letter-spacing: .1em; }
+    .to { font-size: 17px; line-height: 1.35; }
+    .to strong { font-size: 20px; }
+    .from { font-size: 12px; line-height: 1.4; }
+    .city { font-size: 26px; font-weight: 900; text-transform: uppercase; }
+    .flags span { display: inline-block; border: 2px solid #111; padding: 2px 8px; font-weight: 800; font-size: 13px; margin-right: 6px; }
+    .cash { background: #111; color: #fff; padding: 8px 12px; font-weight: 800; font-size: 16px; }
+    .meta { font-size: 11px; display: flex; justify-content: space-between; }
+    .bar { text-align: center; margin: 16px auto; }
+    @media print { body { background: #fff; padding: 0; } .bar { display: none; } .label { margin: 0; } @page { size: 100mm 150mm; margin: 4mm; } }
+  </style>
+</head>
+<body>
+  <div class="bar"><button onclick="window.print()" style="font:600 15px system-ui;padding:10px 22px;border-radius:999px;border:0;background:#111;color:#fff;cursor:pointer">Print label</button></div>
+  <div class="label">
+    <div class="row brand"><span>{{ SITE_NAME }} Parcels</span><small>{{ parcel.get_route_display }}</small></div>
+    <div class="row tn"><small>Tracking number</small>{{ parcel.tracking_number }}</div>
+    <div class="row to">
+      <h4>Deliver to</h4>
+      <strong>{{ parcel.receiver_name }}</strong><br>{{ parcel.receiver_phone }}<br>{{ parcel.delivery_address }}
+      <div class="city">{{ parcel.delivery_city }}</div>
+      <div style="font-size:13px">{{ parcel.delivery_region }}{% if parcel.instructions %} · {{ parcel.instructions }}{% endif %}</div>
+    </div>
+    {% if parcel.cash_to_collect == "delivery" %}<div class="cash">COLLECT {{ parcel.total|money }} ON DELIVERY</div>{% endif %}
+    <div class="row from"><h4>From</h4>{{ parcel.sender_name }} · {{ parcel.sender_phone }}<br>{{ parcel.pickup_city }}, {{ parcel.pickup_region }}</div>
+    <div class="row">
+      <div class="flags">{% if parcel.fragile %}<span>FRAGILE</span>{% endif %}{% if parcel.insured %}<span>INSURED</span>{% endif %}<span>{{ parcel.weight_kg }} KG</span></div>
+    </div>
+    <div class="row meta"><span>Booked {{ parcel.created_at|date:"d/m/Y" }}</span><span>Track: {{ track_url }}</span></div>
+  </div>
+</body>
+</html>

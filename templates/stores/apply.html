@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Open a store · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="container" style="max-width:760px">
+  <div class="page-head"><h1>Open your store</h1><p class="muted">Tell us about your business. We review every application, usually within a day.</p></div>
+  <form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}
+    {% include "stores/_store_fields.html" %}
+    <button class="btn btn-brand" type="submit">Submit application</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,70 @@
+{% extends "accounts/_layout.html" %}{% load shop %}
+{% block title %}Order {{ order.number }} · {{ SITE_NAME }}{% endblock %}
+{% block account %}
+<div class="container">
+  <div class="page-head">
+    <div class="breadcrumbs"><a href="{% url 'orders:list' %}">My orders</a> › {{ order.number }}</div>
+    <h1>Order {{ order.number }}</h1>
+    <p class="muted">Placed {{ order.created_at|date:"j F Y, H:i" }} · <span class="pill {{ order.status }}">{{ order.get_status_display }}</span> <span class="pill {{ order.payment_status }}">{{ order.get_payment_status_display }}</span></p>
+  </div>
+
+  {% if order.awaiting_online_payment %}
+  <div class="card" style="border-color:var(--orange);background:var(--soft)">
+    <strong>Payment needed.</strong> Your order is reserved. Complete the payment to confirm it.
+    <a class="btn btn-brand btn-sm" style="margin-left:.6rem" href="{% url 'payments:pay_order' order.number %}">Pay {{ order.total|money }} now</a>
+    {% with last=order.payments.first %}{% if last.status == "initialized" and last.provider == "payswitch" %}
+    <a class="btn btn-ghost btn-sm" style="margin-left:.3rem" href="{% url 'payments:payswitch_return' %}?transaction_id={{ last.reference }}">Check payment</a>
+    <span class="small muted" style="display:block;margin-top:.4rem">Already approved it on your phone? Check before paying again.</span>
+    {% endif %}{% endwith %}
+  </div>
+  {% endif %}
+
+  <div class="two-col" style="margin-top:1rem">
+    <div class="card">
+      <h2>Items</h2>
+      <table class="table stack">
+        <thead><tr><th>Product</th><th>Qty</th><th>Status</th><th style="text-align:right">Total</th></tr></thead>
+        <tbody>
+        {% for item in order.items.all %}
+          <tr>
+            <td><strong>{% if item.product %}<a href="{{ item.product.get_absolute_url }}">{{ item.product_name }}</a>{% else %}{{ item.product_name }}{% endif %}</strong><br><span class="small muted">Sold by {{ item.store.name|default:"a former seller" }} · {{ item.unit_price|money }} each</span></td>
+            <td>{{ item.quantity }}</td>
+            <td><span class="pill {{ item.status }}">{{ item.get_status_display }}</span></td>
+            <td style="text-align:right;font-weight:700">{{ item.line_total|money }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <aside>
+      <div class="card summary">
+        <h2>Summary</h2>
+        <dl>
+          <dt>Subtotal</dt><dd>{{ order.subtotal|money }}</dd>
+          <dt>Delivery</dt><dd>{% if order.shipping %}{{ order.shipping|money }}{% else %}Free{% endif %}</dd>
+          <dt class="grand">Total</dt><dd class="grand">{{ order.total|money }}</dd>
+        </dl>
+        <p class="small muted" style="margin:0">Payment: {{ order.get_payment_method_display }}</p>
+      </div>
+      {% if order.parcels.all %}
+      <div class="card">
+        <h3>Track delivery</h3>
+        {% for p in order.parcels.all %}{% if p.status != "cancelled" %}
+        <p class="small" style="margin:0 0 .5rem"><a class="tracking-link" href="{{ p.get_tracking_url }}">{{ p.tracking_number }}</a> <span class="pill {{ p.status }}">{{ p.get_status_display }}</span><br><span class="muted">From {{ p.store.name|default:p.sender_name }}</span></p>
+        {% endif %}{% endfor %}
+      </div>
+      {% endif %}
+      <div class="card">
+        <h3>Delivery to</h3>
+        <p style="margin:0">{{ order.full_name }}<br>{{ order.address }}<br>{{ order.city }}{% if order.region %}, {{ order.region }}{% endif %}<br>{{ order.phone }}</p>
+        {% if order.notes %}<p class="small muted" style="margin:.6rem 0 0">Note: {{ order.notes }}</p>{% endif %}
+      </div>
+      {% if order.can_cancel %}
+      <form method="post" action="{% url 'orders:cancel' order.number %}" onsubmit="return confirm('Cancel this order?')" style="margin-top:1rem">{% csrf_token %}
+        <button class="btn btn-ghost btn-block" type="submit">Cancel order</button>
+      </form>
+      {% endif %}
+    </aside>
+  </div>
+</div>
+{% endblock %}

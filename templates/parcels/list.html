@@ -1,0 +1,57 @@
+{% extends "accounts/_layout.html" %}{% load static shop %}
+{% block title %}My parcels · {{ SITE_NAME }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/parcels.css' %}">{% endblock %}
+{% block account %}
+<section class="vx-hero vx-hero-teal">
+  <div>
+    <p class="vx-eyebrow">{{ SITE_NAME }} Parcels</p>
+    <h1>My parcels</h1>
+    <p class="vx-hero-sub">Everything you've sent, with live tracking. The receiver gets text updates too.</p>
+  </div>
+  <div class="vx-hero-actions">
+    <a class="vx-btn vx-btn-light" href="{% url 'parcels:track' %}">{% include "partials/icon.html" with name="search" %} Track a number</a>
+    <a class="vx-btn vx-btn-white" href="{% url 'parcels:book' %}">{% include "partials/icon.html" with name="plus" %} Send a parcel</a>
+  </div>
+</section>
+
+<div class="vx-card ops-jobs">
+  <div class="vx-card-head">
+    <div class="ops-tabs" role="navigation" aria-label="Show">
+      <a href="?status=active"{% if status == "active" %} class="active" aria-current="page"{% endif %}>On the way</a>
+      <a href="?"{% if not status %} class="active" aria-current="page"{% endif %}>All</a>
+    </div>
+    <span class="vx-muted">{{ page.paginator.count }} parcel{{ page.paginator.count|pluralize }}</span>
+  </div>
+  {% if page.object_list %}
+  <ul class="ops-list">
+    {% for p in page %}
+    <li>
+      <a class="ops-row" href="{{ p.get_absolute_url }}">
+        <span class="ops-id">
+          <strong class="ops-no">{{ p.tracking_number }}</strong>
+          <span class="vx-sub">{{ p.created_at|date:"j M Y" }} · {{ p.description|truncatechars:32 }}</span>
+        </span>
+        <span class="ops-route">
+          <span class="ops-stop"><i class="ops-dot ops-from"></i><span><b>{{ p.pickup_city|default:"Hub drop-off" }}</b></span></span>
+          <span class="ops-stop"><i class="ops-dot ops-to"></i><span><b>{{ p.delivery_city }}</b><span class="vx-sub">For {{ p.receiver_name }}</span></span></span>
+        </span>
+        <span class="ops-meta">
+          <span class="pill {{ p.status }}">{{ p.get_status_display }}</span>
+          <span class="ops-price">{% if p.is_marketplace %}<span class="vx-sub">Covered by order</span>{% else %}{{ p.total|money }}{% endif %}</span>
+        </span>
+        <span class="vx-arrow" aria-hidden="true">→</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% include "partials/pagination.html" %}
+  {% else %}
+  <div class="vx-empty">
+    <span class="vx-empty-icon">{% include "partials/icon.html" with name="box" %}</span>
+    <h2>{% if status %}Nothing on the way{% else %}No parcels yet{% endif %}</h2>
+    <p class="vx-muted">Doorstep pickup anywhere in Ghana, from {{ SITE_NAME }} Parcels.</p>
+    <a class="btn btn-brand" href="{% url 'parcels:book' %}">Send {% if status %}a{% else %}your first{% endif %} parcel</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

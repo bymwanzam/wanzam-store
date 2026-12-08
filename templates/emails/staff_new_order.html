@@ -1,0 +1,9 @@
+{% extends "emails/_layout.html" %}{% load shop %}
+{% block body %}
+<h1 style="font-size:20px;margin:0 0 8px">New order {{ order.number }}</h1>
+<p style="margin:0;color:#3d414a">{{ order.full_name }} ({{ order.email }}, {{ order.phone }}) · {{ order.city }}<br>
+{{ order.get_payment_method_display }}{% if paid %}, paid{% endif %} · Total <strong>{{ order.total|money }}</strong></p>
+{% include "emails/_items.html" with items=order.items.all show_store=True %}
+{% include "emails/_button.html" with label="Open in admin" %}
+{% endblock %}
+{% block footer %}Team copy of a new order.{% endblock %}

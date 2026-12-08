@@ -1,0 +1,102 @@
+{% extends "accounts/_layout.html" %}{% load static shop %}
+{% block title %}Parcel {{ parcel.tracking_number }} · {{ SITE_NAME }} Parcels{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/parcels.css' %}">{% endblock %}
+{% block account %}
+<section class="vx-hero vx-hero-teal ops-hero">
+  <div>
+    <p class="vx-eyebrow"><a href="{% url 'parcels:list' %}">← My parcels</a></p>
+    <h1><span class="ops-hero-no">{{ parcel.tracking_number }}</span> <span class="pc-status">{{ parcel.get_status_display }}</span></h1>
+    <p class="vx-hero-sub">Booked {{ parcel.created_at|date:"j F Y, H:i" }} · {{ parcel.get_route_display }}{% if parcel.order %} · for order {{ parcel.order.number }}{% endif %}</p>
+  </div>
+  <div class="pc-route pc-route-dark" aria-label="From {{ parcel.pickup_city }} to {{ parcel.delivery_city }}">
+    <span><small>From</small><strong>{{ parcel.pickup_city|default:"Hub" }}</strong></span>
+    <i aria-hidden="true"></i>
+    <span><small>To</small><strong>{{ parcel.delivery_city }}</strong></span>
+  </div>
+</section>
+
+{% if parcel.status == "awaiting_payment" %}
+<div class="vx-alert pc-alert">
+  {% include "partials/icon.html" with name="phone" %}
+  <span><b>Payment needed.</b> Your parcel is booked as soon as it's paid.
+    {% with last=parcel.payments.first %}{% if online_on and last.status == "initialized" and last.provider == "payswitch" %}<br><span class="vx-sub">Already approved it on your phone? Check before paying again.</span>{% endif %}{% endwith %}</span>
+  {% if online_on %}
+  <span class="pc-alert-actions">
+    {% with last=parcel.payments.first %}{% if last.status == "initialized" and last.provider == "payswitch" %}<a class="btn btn-ghost btn-sm" href="{% url 'payments:payswitch_return' %}?transaction_id={{ last.reference }}">Check payment</a>{% endif %}{% endwith %}
+    <a class="btn btn-brand btn-sm" href="{% url 'parcels:pay' parcel.tracking_number %}">Pay {{ parcel.total|money }} now</a>
+  </span>
+  {% endif %}
+</div>
+{% elif parcel.status == "booked" %}
+<div class="vx-alert pc-alert pc-alert-teal">
+  {% include "partials/icon.html" with name="truck" %}
+  <span>
+    {% if parcel.pickup_method == "dropoff" and parcel.dropoff_hub %}
+    <b>Next: drop it off at {{ parcel.dropoff_hub.name }}</b>, {{ parcel.dropoff_hub.address }}, {{ parcel.dropoff_hub.city }} ({{ parcel.dropoff_hub.opening_hours }}).
+    {% else %}
+    <b>Next: a rider will call you</b> on {{ parcel.sender_phone }} to collect it from {{ parcel.pickup_address }}, {{ parcel.pickup_city }}.
+    {% endif %}
+    Write <b>{{ parcel.tracking_number }}</b> on the parcel, or <a href="{% url 'parcels:label' parcel.tracking_number %}" target="_blank" rel="noopener">print the label</a>.
+  </span>
+</div>
+{% endif %}
+
+<div class="two-col">
+  <div class="ops-main">
+    <div class="vx-card">
+      <div class="vx-card-head"><h2>Delivery progress</h2>{% if parcel.rider and parcel.status != "delivered" %}<span class="vx-muted">Rider: {{ parcel.rider.user.first_name|default:"assigned" }}</span>{% endif %}</div>
+      {% include "parcels/_progress.html" %}
+      {% include "parcels/_map.html" %}
+    </div>
+    <div class="vx-card">
+      <div class="vx-card-head"><h2>History</h2></div>
+      {% include "parcels/_timeline.html" %}
+    </div>
+  </div>
+  <aside>
+    <div class="vx-card summary">
+      <h2>Price</h2>
+      <dl>
+        <dt>Delivery ({{ parcel.charged_weight_kg }} kg)</dt><dd>{{ parcel.delivery_fee|money }}</dd>
+        {% if parcel.pickup_fee %}<dt>Pickup</dt><dd>{{ parcel.pickup_fee|money }}</dd>{% endif %}
+        {% if parcel.insurance_fee %}<dt>Insurance</dt><dd>{{ parcel.insurance_fee|money }}</dd>{% endif %}
+        <dt class="grand">Total</dt><dd class="grand">{{ parcel.total|money }}</dd>
+      </dl>
+      <p class="vx-muted small" style="margin:0">{{ parcel.get_payment_method_display }} · <span class="pill {{ parcel.payment_status }}">{{ parcel.get_payment_status_display }}</span></p>
+    </div>
+
+    <div class="vx-card pc-people">
+      <div class="pc-person">
+        <span class="pc-person-icon pc-from">{% include "partials/icon.html" with name="box" %}</span>
+        <div><p class="pc-label">From</p><strong>{{ parcel.sender_name }}</strong> · {{ parcel.sender_phone }}<p>{{ parcel.collect_from }}</p></div>
+      </div>
+      <div class="pc-person">
+        <span class="pc-person-icon pc-to">{% include "partials/icon.html" with name="truck" %}</span>
+        <div><p class="pc-label">To</p><strong>{{ parcel.receiver_name }}</strong> · {{ parcel.receiver_phone }}<p>{{ parcel.delivery_address }}, {{ parcel.delivery_city }}, {{ parcel.delivery_region }}{% if parcel.instructions %}<br><span class="vx-muted">{{ parcel.instructions }}</span>{% endif %}</p></div>
+      </div>
+      <div class="pc-person">
+        <span class="pc-person-icon pc-what">{% include "partials/icon.html" with name="shield" %}</span>
+        <div><p class="pc-label">Contents</p><strong>{{ parcel.description }}</strong><p>{{ parcel.get_size_display }} · {{ parcel.weight_kg }} kg{% if parcel.fragile %} · Fragile{% endif %}{% if parcel.insured %} · Insured for {{ parcel.declared_value|money }}{% endif %}</p></div>
+      </div>
+      {% if parcel.status == "delivered" %}
+      <div class="pc-person">
+        <span class="pc-person-icon pc-done">✓</span>
+        <div><p class="pc-label">Proof of delivery</p><strong>Received by {{ parcel.received_by }}</strong><p>{{ parcel.delivered_at|date:"j M Y, H:i" }}</p>
+          {% if parcel.proof_photo %}<img class="pc-proof" src="{{ parcel.proof_photo.url }}" alt="Photo of the delivered parcel">{% endif %}</div>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="vx-card ops-actions">
+      <a class="btn btn-ghost btn-block" href="{% url 'parcels:track_number' parcel.tracking_number %}">Public tracking page</a>
+      {% if parcel.status != "cancelled" %}<a class="btn btn-ghost btn-block" href="{% url 'parcels:label' parcel.tracking_number %}" target="_blank" rel="noopener">Print label</a>{% endif %}
+      {% if can_manage %}<a class="btn btn-brand btn-block" href="{% url 'parcels:manage' parcel.tracking_number %}">Manage delivery</a>{% endif %}
+      {% if parcel.can_cancel and parcel.sender_id == user.pk %}
+      <form method="post" action="{% url 'parcels:cancel' parcel.tracking_number %}" onsubmit="return confirm('Cancel this parcel booking?')">{% csrf_token %}
+        <button class="btn btn-ghost btn-block ops-danger" type="submit">Cancel booking</button>
+      </form>
+      {% endif %}
+    </div>
+  </aside>
+</div>
+{% endblock %}

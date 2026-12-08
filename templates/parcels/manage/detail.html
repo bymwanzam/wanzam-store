@@ -1,0 +1,160 @@
+{% extends "parcels/manage/_layout.html" %}{% load static shop %}
+{% block ops_title %}Manage {{ parcel.tracking_number }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/parcels.css' %}">{% endblock %}
+{% block ops %}
+<section class="vx-hero vx-hero-teal ops-hero">
+  <div>
+    <p class="vx-eyebrow"><a href="{% if dispatcher %}{% url 'parcels:dispatch' %}{% else %}{% url 'parcels:rider_jobs' %}{% endif %}">← {% if dispatcher %}Dispatch desk{% else %}My deliveries{% endif %}</a></p>
+    <h1><span class="ops-hero-no">{{ parcel.tracking_number }}</span> <span class="pc-status">{{ parcel.get_status_display }}</span></h1>
+    <p class="vx-hero-sub">{{ parcel.get_route_display }} · booked {{ parcel.created_at|date:"j M, H:i" }}{% if parcel.order %} · {{ SITE_NAME }} order {{ parcel.order.number }} ({{ parcel.store.name }}){% endif %}</p>
+  </div>
+  <div class="pc-route pc-route-dark" aria-label="From {{ parcel.pickup_city }} to {{ parcel.delivery_city }}">
+    <span><small>From</small><strong>{{ parcel.pickup_city }}</strong></span>
+    <i aria-hidden="true"></i>
+    <span><small>To</small><strong>{{ parcel.delivery_city }}</strong></span>
+  </div>
+</section>
+
+{% if parcel.order and parcel.order.status == "cancelled" %}<div class="vx-alert ops-alert-bad">{% include "partials/icon.html" with name="return" %}<span><b>The linked order was cancelled.</b> Check with the seller before moving this parcel.</span></div>{% endif %}
+{% if parcel.status == "awaiting_payment" %}<div class="vx-alert">{% include "partials/icon.html" with name="phone" %}<span><b>Not paid yet.</b> Don't collect this parcel until the sender has paid online.</span></div>{% endif %}
+{% if parcel.cash_to_collect %}<div class="vx-alert">{% include "partials/icon.html" with name="phone" %}<span><b>Collect {{ parcel.total|money }} in cash</b> {% if parcel.cash_to_collect == "pickup" %}from the sender at pickup{% else %}from the receiver on delivery{% endif %}.</span></div>{% endif %}
+
+<div class="two-col">
+  <div class="ops-main">
+    {% if next_steps %}
+    <form class="vx-card" method="post" enctype="multipart/form-data">{% csrf_token %}
+      <input type="hidden" name="action" value="status">
+      <div class="vx-section-title"><span class="vx-num">{% include "partials/icon.html" with name="truck" %}</span><div><h2>Update status</h2><p class="vx-muted">Pick what just happened.</p></div></div>
+      <div class="ops-steps">
+        {% for value, label in next_steps %}
+        <label class="ops-step"><input type="radio" name="status" value="{{ value }}" required{% if forloop.first %} checked{% endif %}><span>{{ label }}</span></label>
+        {% endfor %}
+      </div>
+      <div class="form-grid">
+        {% include "partials/field.html" with field=status_form.location %}
+        {% include "partials/field.html" with field=status_form.note %}
+      </div>
+      {{ status_form.latitude }}{{ status_form.longitude }}
+      <div class="ops-gps" data-gps hidden>
+        <button type="button" class="btn btn-ghost btn-sm" data-gps-button>{% include "partials/icon.html" with name="truck" %} Add my location to the map</button>
+        <span class="vx-muted small" data-gps-status aria-live="polite">Optional. Uses your phone's GPS for this update only.</span>
+      </div>
+      <div class="form-grid" data-show-for="delivered">
+        {% include "partials/field.html" with field=status_form.received_by %}
+        {% include "partials/field.html" with field=status_form.proof_photo %}
+      </div>
+      {% if status_form.non_field_errors %}<ul class="errors">{% for e in status_form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+      <button class="btn btn-brand" type="submit">Save update</button>
+      <p class="vx-muted small" style="margin:.7rem 0 0">The sender and receiver are texted automatically when it matters (collected, out for delivery, failed attempt, delivered).</p>
+    </form>
+    {% else %}
+    <div class="vx-card"><div class="vx-empty-mini">{% include "partials/icon.html" with name="shield" %}<p>{% if parcel.status == "awaiting_payment" %}Waiting for payment.{% else %}This parcel's journey is finished.{% endif %}</p></div></div>
+    {% endif %}
+
+    {% if map_data %}
+    <div class="vx-card">
+      <div class="vx-card-head"><h2>Where it is</h2></div>
+      {% include "parcels/_map.html" %}
+    </div>
+    {% endif %}
+
+    <div class="vx-card">
+      <div class="vx-card-head"><h2>History</h2></div>
+      {% include "parcels/_timeline.html" with show_staff=True %}
+    </div>
+  </div>
+
+  <aside>
+    {% if dispatcher %}
+    <form class="vx-card" method="post">{% csrf_token %}
+      <input type="hidden" name="action" value="assign">
+      <h2>Rider</h2>
+      <div class="ops-assign">{{ assign_form.rider }}<button class="btn btn-sm btn-brand" type="submit">Save</button></div>
+    </form>
+    {% elif parcel.rider %}
+    <div class="vx-card"><h2>Rider</h2><p style="margin:0">{{ parcel.rider.user }}</p></div>
+    {% endif %}
+
+    <div class="vx-card pc-people">
+      <div class="pc-person">
+        <span class="pc-person-icon pc-from">{% include "partials/icon.html" with name="box" %}</span>
+        <div><p class="pc-label">Collect from</p><strong>{{ parcel.sender_name }}</strong> · <a href="tel:{{ parcel.sender_phone }}">{{ parcel.sender_phone }}</a>
+          <p>{% if parcel.pickup_method == "dropoff" %}Drop-off at {{ parcel.dropoff_hub }}{% else %}{{ parcel.pickup_address }}<br>{{ parcel.pickup_city }}, {{ parcel.pickup_region }}{% endif %}</p></div>
+      </div>
+      <div class="pc-person">
+        <span class="pc-person-icon pc-to">{% include "partials/icon.html" with name="truck" %}</span>
+        <div><p class="pc-label">Deliver to</p><strong>{{ parcel.receiver_name }}</strong> · <a href="tel:{{ parcel.receiver_phone }}">{{ parcel.receiver_phone }}</a>
+          <p>{{ parcel.delivery_address }}<br>{{ parcel.delivery_city }}, {{ parcel.delivery_region }}{% if parcel.instructions %}<br><strong>Note:</strong> {{ parcel.instructions }}{% endif %}</p></div>
+      </div>
+      <div class="pc-person">
+        <span class="pc-person-icon pc-what">{% include "partials/icon.html" with name="shield" %}</span>
+        <div><p class="pc-label">Parcel</p><strong>{{ parcel.description }}</strong>
+          <p>{{ parcel.get_size_display }} · {{ parcel.weight_kg }} kg{% if parcel.fragile %} · <b class="ops-fragile">Fragile</b>{% endif %}{% if parcel.insured %} · Insured {{ parcel.declared_value|money }}{% endif %}</p></div>
+      </div>
+      {% if parcel.received_by %}
+      <div class="pc-person">
+        <span class="pc-person-icon pc-done">✓</span>
+        <div><p class="pc-label">Received by</p><strong>{{ parcel.received_by }}</strong><p>{{ parcel.delivered_at|date:"j M, H:i" }}</p>
+          {% if parcel.proof_photo %}<img class="pc-proof" src="{{ parcel.proof_photo.url }}" alt="Proof of delivery">{% endif %}</div>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="vx-card summary">
+      <h2>Payment</h2>
+      <dl>
+        <dt>Price</dt><dd>{{ parcel.total|money }}</dd>
+        <dt>Method</dt><dd class="small">{{ parcel.get_payment_method_display }}</dd>
+        <dt>Status</dt><dd><span class="pill {{ parcel.payment_status }}">{{ parcel.get_payment_status_display }}</span></dd>
+        {% if parcel.cash_collected_by %}<dt>Cash held by</dt><dd class="small">{{ parcel.cash_collected_by.user }}</dd>{% endif %}
+      </dl>
+    </div>
+
+    <div class="vx-card ops-actions">
+      <a class="btn btn-ghost btn-block" href="{% url 'parcels:label' parcel.tracking_number %}" target="_blank" rel="noopener">Print label</a>
+      {% if dispatcher and parcel.status == "booked" or dispatcher and parcel.status == "awaiting_payment" %}
+      <form method="post" onsubmit="return confirm('Cancel this parcel? The sender will be told.')">{% csrf_token %}
+        <input type="hidden" name="action" value="cancel">
+        <input type="text" name="reason" placeholder="Reason (shown to the sender)" aria-label="Reason for cancelling">
+        <button class="btn btn-ghost btn-block ops-danger" type="submit">Cancel parcel</button>
+      </form>
+      {% endif %}
+    </div>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const form = document.querySelector('form input[name="action"][value="status"]')?.form;
+  if (!form) return;
+  const toggle = () => {
+    const v = (form.querySelector('input[name="status"]:checked') || {}).value;
+    form.querySelectorAll("[data-show-for]").forEach((el) => { el.hidden = el.dataset.showFor !== v; });
+  };
+  form.addEventListener("change", toggle);
+  toggle();
+
+  // "Add my location": ask the phone for its position once, for this update only.
+  const gps = form.querySelector("[data-gps]");
+  if (gps && "geolocation" in navigator) {
+    gps.hidden = false;
+    const button = gps.querySelector("[data-gps-button]"), status = gps.querySelector("[data-gps-status]");
+    button.addEventListener("click", () => {
+      status.textContent = "Finding you…";
+      button.disabled = true;
+      navigator.geolocation.getCurrentPosition((pos) => {
+        form.querySelector('[name="latitude"]').value = pos.coords.latitude.toFixed(6);
+        form.querySelector('[name="longitude"]').value = pos.coords.longitude.toFixed(6);
+        status.textContent = `Location added (within about ${Math.round(pos.coords.accuracy)} m). It's saved when you press Save update.`;
+        button.textContent = "Location added ✓";
+      }, (err) => {
+        button.disabled = false;
+        status.textContent = err.code === 1 ? "Location is blocked for this site. Allow it in your browser, or type the town instead."
+                                            : "Couldn't get your location. Type the town instead.";
+      }, {enableHighAccuracy: true, timeout: 15000, maximumAge: 60000});
+    });
+  }
+})();
+</script>
+{% endblock %}

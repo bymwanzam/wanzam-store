@@ -1,0 +1,31 @@
+{% extends "stores/_layout.html" %}{% load shop %}
+{% block dash_title %}Orders{% endblock %}
+{% block dash %}
+<h1>Orders</h1>
+<div class="status-steps" style="margin-bottom:1rem">
+  <a class="btn btn-sm {% if not status %}btn-teal{% else %}btn-ghost{% endif %}" href="{% url 'stores:order_list' %}">All</a>
+  {% for value, label in statuses %}<a class="btn btn-sm {% if status == value %}btn-teal{% else %}btn-ghost{% endif %}" href="?status={{ value }}">{{ label }}</a>{% endfor %}
+</div>
+<div class="card">
+  {% if page.object_list %}
+  <table class="table stack">
+    <thead><tr><th>Order</th><th>Customer</th><th>Your items</th><th>Payment</th><th>Order status</th><th style="text-align:right">Your total</th></tr></thead>
+    <tbody>
+    {% for o in page.object_list %}
+      <tr>
+        <td><a href="{% url 'stores:order_detail' o.number %}" style="font-weight:700;color:var(--teal-dark)">{{ o.number }}</a><br><span class="small muted">{{ o.created_at|date:"j M Y, H:i" }}</span></td>
+        <td>{{ o.full_name }}<br><span class="small muted">{{ o.city }}</span></td>
+        <td>{{ o.my_items }}</td>
+        <td><span class="pill {{ o.payment_status }}">{{ o.get_payment_method_display|truncatechars:18 }}</span></td>
+        <td><span class="pill {{ o.status }}">{{ o.get_status_display }}</span></td>
+        <td style="text-align:right;font-weight:700">{{ o.my_total|money }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% include "partials/pagination.html" %}
+  {% else %}
+  <div class="empty">{% include "partials/icon.html" with name="list" %}<h3>No orders{% if status %} with this status{% endif %}</h3></div>
+  {% endif %}
+</div>
+{% endblock %}

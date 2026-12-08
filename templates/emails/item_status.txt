@@ -1,0 +1,8 @@
+{% load shop %}{% autoescape off %}Hi {{ order.full_name }},
+
+{% if item.status == "shipped" %}{{ item.store.name|default:"The seller" }} has shipped {{ item.quantity }} x {{ item.product_name }} from order {{ order.number }}.{% elif item.status == "delivered" %}{{ item.quantity }} x {{ item.product_name }} from order {{ order.number }} was marked as delivered. We hope you love it!{% elif item.status == "cancelled" %}Sorry, {{ item.store.name|default:"the seller" }} couldn't fulfil {{ item.quantity }} x {{ item.product_name }} from order {{ order.number }}, so it was cancelled.{% if order.is_paid %} We'll refund {{ item.line_total|money }} to you.{% else %} You won't be charged for it.{% endif %}{% endif %}
+
+Track your order: {{ url }}
+
+{{ SITE_NAME }}
+{% endautoescape %}

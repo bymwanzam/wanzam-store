@@ -1,0 +1,10 @@
+{% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+<div class="form-grid">
+  {% include "partials/field.html" with field=form.name %}
+  {% include "partials/field.html" with field=form.city %}
+  {% include "partials/field.html" with field=form.tagline span=1 %}
+  {% include "partials/field.html" with field=form.description span=1 %}
+  {% include "partials/field.html" with field=form.phone %}
+  {% include "partials/field.html" with field=form.email %}
+  {% include "partials/field.html" with field=form.logo span=1 %}
+</div>

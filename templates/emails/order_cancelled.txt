@@ -1,0 +1,11 @@
+{% load shop %}{% autoescape off %}Hi {{ order.full_name }},
+
+{% if by_customer %}As you requested, we cancelled order {{ order.number }}.{% else %}We're sorry, but order {{ order.number }} had to be cancelled.{% endif %}
+{% if order.is_paid %}Your payment of {{ order.total|money }} will be refunded.{% else %}You have not been charged.{% endif %}
+
+{% for item in order.items.all %}- {{ item.quantity }} x {{ item.product_name }}
+{% endfor %}
+View order: {{ url }}
+
+{{ SITE_NAME }}
+{% endautoescape %}

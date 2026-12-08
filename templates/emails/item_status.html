@@ -1,0 +1,10 @@
+{% extends "emails/_layout.html" %}{% load shop %}
+{% block body %}
+<h1 style="font-size:22px;margin:0 0 8px">{% if item.status == "shipped" %}Your item is on its way{% elif item.status == "delivered" %}Your item was delivered{% elif item.status == "cancelled" %}An item was cancelled{% else %}Order update{% endif %}</h1>
+<p style="margin:0 0 12px;color:#3d414a">Hi {{ order.full_name }},
+{% if item.status == "shipped" %}{{ item.store.name|default:"The seller" }} has shipped <strong>{{ item.quantity }} × {{ item.product_name }}</strong> from order {{ order.number }}.
+{% elif item.status == "delivered" %}<strong>{{ item.quantity }} × {{ item.product_name }}</strong> from order {{ order.number }} was marked as delivered. We hope you love it!
+{% elif item.status == "cancelled" %}Sorry, {{ item.store.name|default:"the seller" }} couldn't fulfil <strong>{{ item.quantity }} × {{ item.product_name }}</strong> from order {{ order.number }}, so it was cancelled.{% if order.is_paid %} We'll refund {{ item.line_total|money }} to you.{% else %} You won't be charged for it.{% endif %}
+{% endif %}</p>
+{% include "emails/_button.html" with label="Track your order" %}
+{% endblock %}

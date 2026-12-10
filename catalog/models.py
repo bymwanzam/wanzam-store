@@ -12,11 +12,36 @@ from stores.models import Store, unique_slug
 
 
 class Category(models.Model):
+    # Icons shown beside the category in the menu (drawn in templates/partials/icon.html).
+    ICONS = [
+        ("phone", "Phone"), ("computer", "Computer"), ("tv", "TV / electronics"), ("headphones", "Headphones / audio"),
+        ("appliance", "Appliance"), ("home", "Home & kitchen"), ("fashion", "Clothing"), ("shoe", "Shoes"),
+        ("beauty", "Beauty"), ("health", "Health"), ("baby", "Baby & kids"), ("grocery", "Groceries"),
+        ("sport", "Sports"), ("gaming", "Gaming"), ("car", "Car & motor"), ("book", "Books & stationery"),
+        ("jewellery", "Jewellery & watches"), ("tools", "Tools"), ("gift", "Gifts"), ("pet", "Pets"),
+        ("store", "Shop"), ("more", "Other"),
+    ]
+    # Words in a category's name that pick its icon when none is chosen.
+    ICON_WORDS = [
+        ("phone", ("phone", "tablet", "mobile")), ("computer", ("comput", "laptop", "pc")),
+        ("headphones", ("audio", "headphone", "speaker", "sound", "music")), ("gaming", ("gaming", "game", "console", "playstation", "xbox")),
+        ("tv", ("electronic", "tv", "television", "camera")), ("appliance", ("appliance", "fridge", "cooker", "blender")),
+        ("baby", ("baby", "kid", "child", "toy")), ("shoe", ("shoe", "sneaker", "footwear")),
+        ("jewellery", ("jewel", "watch", "accessor")), ("fashion", ("fashion", "cloth", "wear", "dress", "men", "women")),
+        ("beauty", ("beauty", "cosmetic", "makeup", "hair", "skin")), ("health", ("health", "pharma", "medic", "wellness")),
+        ("grocery", ("grocer", "food", "drink", "supermarket")), ("home", ("home", "kitchen", "furniture", "office")),
+        ("sport", ("sport", "fitness", "gym", "outdoor")), ("car", ("car", "auto", "motor", "vehicle")),
+        ("book", ("book", "station", "school")), ("tools", ("tool", "hardware", "garden", "diy")),
+        ("gift", ("gift",)), ("pet", ("pet", "animal")),
+    ]
+
     name = models.CharField(max_length=80)
     slug = models.SlugField(max_length=60, unique=True, blank=True)
     parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.CASCADE, related_name="children")
     description = models.CharField(max_length=200, blank=True)
     sort_order = models.PositiveIntegerField(default=0)
+    icon = models.CharField(max_length=20, choices=ICONS, blank=True,
+                            help_text="Shown beside the category in the menu. Leave empty to pick one from the name.")
 
     class Meta:
         ordering = ["sort_order", "name"]
@@ -33,12 +58,56 @@ class Category(models.Model):
     def get_absolute_url(self):
         return reverse("catalog:category", args=[self.slug])
 
+    @property
+    def menu_icon(self):
+        """The chosen icon, else one guessed from the name, else a neutral one."""
+        if self.icon:
+            return self.icon
+        words = self.name.lower().replace("&", " ").replace("/", " ").replace(",", " ").split()
+        for icon, stems in self.ICON_WORDS:
+            # Short stems ("tv", "car", "men") must be the whole word, so "cardigans" isn't a car.
+            if any(w.startswith(stem) if len(stem) >= 4 else w.rstrip("'s") == stem
+                   for w in words for stem in stems):
+                return icon
+        return "more"
+
     def descendant_ids(self):
         ids, frontier = [self.pk], [self.pk]
         while frontier:
             frontier = list(Category.objects.filter(parent_id__in=frontier).values_list("pk", flat=True))
             ids += frontier
         return ids
+
+
+class Brand(models.Model):
+    """Who makes a product (Samsung, Nike...). Sellers type it; the same name, whatever the capitals, is one brand."""
+
+    name = models.CharField(max_length=60, unique=True)
+    slug = models.SlugField(max_length=70, unique=True, blank=True)
+    logo = models.ImageField(upload_to="brands/", blank=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = unique_slug(Brand, self.name, self.pk)
+        super().save(*args, **kwargs)
+
+    def get_absolute_url(self):
+        return reverse("catalog:product_list") + f"?brand={self.slug}"
+
+    @classmethod
+    def for_name(cls, name):
+        """The brand with this name (any capitals), created if new. Empty name: no brand."""
+        name = " ".join((name or "").split())
+        if not name:
+            return None
+        brand = cls.objects.filter(name__iexact=name).first()
+        return brand or cls.objects.create(name=name)
 
 
 class ProductQuerySet(models.QuerySet):
@@ -50,6 +119,7 @@ class ProductQuerySet(models.QuerySet):
 class Product(models.Model):
     store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="products")
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
+    brand = models.ForeignKey(Brand, null=True, blank=True, on_delete=models.SET_NULL, related_name="products")
     name = models.CharField(max_length=150)
     slug = models.SlugField(max_length=80, unique=True, blank=True)
     short_description = models.CharField(max_length=200, blank=True)

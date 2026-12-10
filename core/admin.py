@@ -3,7 +3,7 @@ from django.shortcuts import redirect
 from django.utils import timezone
 from django.utils.html import format_html
 
-from .models import Banner, ContactPhone, SiteSettings
+from .models import Banner, ContactPhone, HelpTopic, SiteSettings
 
 
 @admin.register(Banner)
@@ -66,6 +66,7 @@ class SiteSettingsAdmin(admin.ModelAdmin):
         ("Contact", {"fields": ["contact_email", "whatsapp", "address", "opening_hours"],
                      "description": "Add the phone numbers at the bottom of this page."}),
         ("Footer", {"fields": ["copyright_text", ("designed_by", "designed_by_url"), "updated_at"]}),
+        ("Seasonal look", {"fields": ["seasonal_theme"]}),
     ]
 
     def has_add_permission(self, request):
@@ -85,3 +86,11 @@ class SiteSettingsAdmin(admin.ModelAdmin):
                                'color:#fff;font-weight:800;font-size:1.4rem;background:linear-gradient(135deg,#ec407a,#ff9800)">{}</span>'
                                ' &nbsp;No logo yet: the first letter of the name is used.', obj.initial)
         return format_html('<img src="{}" alt="" style="max-height:80px;max-width:240px;border-radius:12px">', obj.logo.url)
+
+
+@admin.register(HelpTopic)
+class HelpTopicAdmin(admin.ModelAdmin):
+    """The Help Center page and the header's Help menu. Write it the way you'd explain it on the phone."""
+    list_display = ["title", "sort_order", "is_active"]
+    list_editable = ["sort_order", "is_active"]
+    prepopulated_fields = {"slug": ["title"]}

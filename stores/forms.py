@@ -1,6 +1,7 @@
 from django import forms
 
-from catalog.models import Category, Product, ProductImage, ProductVariant
+from catalog.models import Brand, Category, Product, ProductImage, ProductVariant
+from catalog.forms import OptionTypeWidget
 from core.sms import validate_phone
 
 from .models import Store
@@ -86,6 +87,12 @@ class MultipleImageField(forms.ImageField):
 
 
 class ProductForm(forms.ModelForm):
+    # Typed, not picked: an existing brand is suggested as the seller types, and a new name creates the brand.
+    brand_name = forms.CharField(
+        label="Brand", max_length=60, required=False,
+        help_text='Who makes it, e.g. "Samsung" or "Nike". Leave empty for unbranded or home-made items.',
+        widget=forms.TextInput(attrs={"list": "brand-list", "autocomplete": "off"}),
+    )
     new_photos = MultipleImageField(
         label="Add more photos", help_text=f"Up to {MAX_GALLERY} extra photos, 4 MB each. Hold Ctrl (or Shift) to pick several.",
     )
@@ -102,7 +109,14 @@ class ProductForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["category"].queryset = Category.objects.select_related("parent")
-        self.fields["variant_label"].widget.attrs["placeholder"] = "e.g. Size, Colour or Size / Colour"
+        self.fields["variant_label"].widget = OptionTypeWidget()
+        self.fields["variant_label"].help_text = 'What customers pick, e.g. Size. Choose "Other" to type your own.'
+        if self.instance.brand_id:
+            self.fields["brand_name"].initial = self.instance.brand.name
+
+    def save(self, commit=True):
+        self.instance.brand = Brand.for_name(self.cleaned_data.get("brand_name"))
+        return super().save(commit)
 
     def clean_image(self):
         return _check_image(self.cleaned_data.get("image"))

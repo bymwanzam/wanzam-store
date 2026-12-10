@@ -1,0 +1,27 @@
+{% extends "errors/base.html" %}
+{% block title %}Page not found{% endblock %}
+{% block icon %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M9 9l4 4M13 9l-4 4"/></svg>{% endblock %}
+{% block code %}Error 404 · Page not found{% endblock %}
+{% block heading %}We couldn't find that page{% endblock %}
+{% block lead %}The page you asked for isn't here. Nothing is wrong with your account or your cart.{% endblock %}
+{% block body %}
+<div class="why">
+  <strong>This usually happens when:</strong>
+  <ul>
+    <li>the seller has removed the product or stopped selling it</li>
+    <li>the link is old, or was copied only in part</li>
+    <li>there's a small typo in the web address</li>
+  </ul>
+</div>
+{% if shop_url %}
+<form class="search" action="{{ shop_url }}" method="get" role="search">
+  <label class="sr-only" for="q">Search products</label>
+  <input id="q" type="search" name="q" placeholder="Search for what you were looking for…">
+  <button class="btn btn-brand" type="submit">Search</button>
+</form>
+{% endif %}
+{% endblock %}
+{% block actions %}
+<a class="btn btn-brand" href="{{ home_url|default:'/' }}">Go to the home page</a>
+{% if shop_url %}<a class="btn" href="{{ shop_url }}">Browse all products</a>{% endif %}
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% load helptext %}
+{% block title %}Help Center · {{ SITE_NAME }}{% endblock %}
+{% block description %}Answers to common questions about ordering, paying, delivery, cancelling and returns on {{ SITE_NAME }}.{% endblock %}
+{% block body_class %}catalog help-page{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="sx-hero">
+    <div class="sx-hero-text">
+      <nav class="sx-crumbs" aria-label="Breadcrumb"><a href="{% url 'core:home' %}">Home</a> <span>›</span> <span aria-current="page">Help Center</span></nav>
+      <h1>How can we help?</h1>
+      <p>Quick answers about shopping on {{ SITE_NAME }}. Can't find what you need? Our team is a message away.</p>
+    </div>
+    {% if help_whatsapp %}<a class="btn sx-btn-white" href="{{ help_whatsapp }}" target="_blank" rel="noopener">Chat on WhatsApp</a>{% endif %}
+  </section>
+
+  {% if topics %}
+  <nav class="help-topics" aria-label="Help topics">
+    {% for t in topics %}<a class="sx-card" href="#{{ t.slug }}"><span>{{ t.title }}</span><span aria-hidden="true">→</span></a>{% endfor %}
+  </nav>
+
+  <div class="help-answers">
+    {% for t in topics %}
+    <section class="sx-card help-answer" id="{{ t.slug }}">
+      <h2>{{ t.title }}</h2>
+      <div class="prose">{{ t.body|help_body }}</div>
+    </section>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <section class="sx-card help-contact">
+    <div>
+      <h2>Still need help?</h2>
+      <p class="muted">Tell us your order number (it starts with WZ-) and we'll sort it out.{% if site.opening_hours %} Open {{ site.opening_hours }}.{% endif %}</p>
+    </div>
+    <div class="help-contact-actions">
+      {% if help_whatsapp %}<a class="btn help-wa" href="{{ help_whatsapp }}" target="_blank" rel="noopener">{% include "partials/icon.html" with name="whatsapp" %}WhatsApp us</a>{% endif %}
+      {% with p=contact_phones|first %}{% if p %}<a class="btn btn-brand" href="tel:{{ p.tel }}">{% include "partials/icon.html" with name="phone" %}Call {{ p.number }}</a>{% endif %}{% endwith %}
+      <a class="btn btn-ghost" href="{% url 'core:contact' %}">All contact options</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

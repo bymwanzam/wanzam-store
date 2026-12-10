@@ -1,0 +1,21 @@
+{% extends "errors/base.html" %}
+{% block title %}No access{% endblock %}
+{% block icon %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>{% endblock %}
+{% block code %}Error 403 · No access{% endblock %}
+{% block heading %}You don't have access to this page{% endblock %}
+{% block lead %}This page belongs to another account, or is only for sellers or staff.{% endblock %}
+{% block body %}
+<div class="why">
+  <strong>What you can try:</strong>
+  <ul>
+    <li>Sign in with the account that owns this page, such as your seller account.</li>
+    <li>If you just signed in or out, go back and reload the page.</li>
+    <li>If you think you should have access, contact us and tell us which page it was.</li>
+  </ul>
+</div>
+{% endblock %}
+{% block actions %}
+{% url 'accounts:login' as login_url %}
+{% if login_url %}<a class="btn btn-brand" href="{{ login_url }}?next={{ request.path|urlencode }}">Sign in with another account</a>{% endif %}
+<a class="btn" href="{{ home_url|default:'/' }}">Go to the home page</a>
+{% endblock %}

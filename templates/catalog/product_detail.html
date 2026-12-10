@@ -29,6 +29,7 @@
       <div class="sx-card sx-buy">
         <a href="{{ product.store.get_absolute_url }}" class="sx-store-link">{{ product.store.name }}</a>
         <h1>{{ product.name }}</h1>
+        {% if product.brand %}<p class="sx-brand">Brand: <a href="{{ product.brand.get_absolute_url }}">{{ product.brand.name }}</a> <span aria-hidden="true">·</span> <a href="{{ product.brand.get_absolute_url }}">More from {{ product.brand.name }}</a></p>{% endif %}
         {% if rating_count %}<p class="sx-rating">{% include "partials/stars.html" with value=rating_avg %} <a href="#reviews">{{ rating_avg|floatformat:1 }} · {{ rating_count }} review{{ rating_count|pluralize }}</a></p>{% endif %}
 
         {% with sale=product.flash_sale %}{% if sale %}

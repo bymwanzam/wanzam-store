@@ -1,6 +1,8 @@
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
+from django.db.models.signals import post_delete, post_save
+from django.dispatch import receiver
 from django.utils import timezone
 
 from core.sms import normalize_phone, validate_phone
@@ -116,6 +118,12 @@ class SiteSettings(models.Model):
                                    help_text='Leave empty to hide the "Designed by" credit.')
     designed_by_url = models.CharField("designed by (link)", max_length=200, blank=True, validators=[validate_web_address],
                                        help_text="Optional web address the name links to, e.g. https://example.com")
+    seasonal_theme = models.CharField(
+        max_length=12, default="auto",
+        choices=[("auto", "Automatic: Christmas from 1 December to 6 January"),
+                 ("christmas", "Christmas, now"), ("off", "Off")],
+        help_text="Snow and Christmas lights on the header, a festive greeting and a snowy footer.",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -131,6 +139,14 @@ class SiteSettings(models.Model):
 
     def delete(self, *args, **kwargs):
         pass  # never delete the settings
+
+    @property
+    def christmas(self):
+        """Whether the Christmas look is on today."""
+        if self.seasonal_theme == "auto":
+            today = timezone.localdate()
+            return (today.month == 12) or (today.month == 1 and today.day <= 6)
+        return self.seasonal_theme == "christmas"
 
     @property
     def initial(self):
@@ -194,3 +210,43 @@ class ContactPhone(models.Model):
     def whatsapp_link(self):
         number = normalize_phone(self.number)
         return f"https://wa.me/{number}" if (self.is_whatsapp and number) else ""
+
+
+class HelpTopic(models.Model):
+    """A question in the Help Center and the header's Help menu, e.g. "Cancel an order". Edited in the admin."""
+
+    CACHE_KEY = "core:help-topics:v1"
+
+    title = models.CharField(max_length=80)
+    slug = models.SlugField(max_length=80, unique=True, help_text="Part of the link, e.g. /help/#cancel-an-order.")
+    body = models.TextField(help_text="Plain text. Leave a blank line between paragraphs. Lines starting with "
+                                      "\"1.\", \"2.\"... become numbered steps.")
+    sort_order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField("shown", default=True)
+
+    class Meta:
+        ordering = ["sort_order", "title"]
+
+    def __str__(self):
+        return self.title
+
+    @classmethod
+    def shown(cls):
+        """Topics for the Help menu, cached (cleared when a topic is saved)."""
+        from django.core.cache import cache
+        topics = cache.get(cls.CACHE_KEY)
+        if topics is None:
+            topics = [{"title": t.title, "slug": t.slug} for t in cls.objects.filter(is_active=True)]
+            cache.set(cls.CACHE_KEY, topics, 10 * 60)
+        return topics
+
+    @classmethod
+    def clear_cache(cls):
+        from django.core.cache import cache
+        cache.delete(cls.CACHE_KEY)
+
+
+@receiver([post_save, post_delete], sender=HelpTopic)
+def _help_topic_changed(**kwargs):
+    # After commit, so another server process can't re-cache the old list in between.
+    transaction.on_commit(HelpTopic.clear_cache)

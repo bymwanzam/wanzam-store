@@ -2,6 +2,13 @@
 {% block body_class %}home{% endblock %}
 {% block content %}
 <div class="container">
+  {% if site.christmas %}
+  <a class="xmas-ribbon" href="{% url 'catalog:product_list' %}?on_sale=1">
+    <span class="xmas-ribbon-tree" aria-hidden="true">🎄</span>
+    <span><strong>Merry Christmas from {{ SITE_NAME }}!</strong> Find gifts for everyone on your list, from sellers near you.</span>
+    <span class="xmas-ribbon-cta">Shop Christmas deals →</span>
+  </a>
+  {% endif %}
   {% if banners %}
   {% include "partials/hero_slider.html" %}
   {% else %}

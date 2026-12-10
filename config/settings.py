@@ -23,6 +23,8 @@ SECRET_KEY = env("SECRET_KEY", "dev-only-insecure-key-change-me")
 DEBUG = env_bool("DEBUG", True)
 ALLOWED_HOSTS = [h.strip() for h in env("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
 CSRF_TRUSTED_ORIGINS = [o.strip() for o in env("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
+# An expired form token sends the shopper back with a "please try again" message instead of a bare 403 page.
+CSRF_FAILURE_VIEW = "core.views.csrf_failure"
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -131,6 +133,11 @@ LANGUAGE_CODE = "en-us"
 TIME_ZONE = env("TIME_ZONE", "Africa/Accra")
 USE_I18N = True
 USE_TZ = True
+# Shared-hosting MySQL/MariaDB has no time zone tables, so CONVERT_TZ() gives NULL and date queries crash
+# ("Database returned an invalid datetime value"). For a zone that is always UTC+0 (Ghana has no summer time),
+# saying the database is in that zone skips the conversion and leaves every stored time unchanged.
+if DATABASES["default"]["ENGINE"].endswith("mysql") and TIME_ZONE in ("Africa/Accra", "UTC"):
+    DATABASES["default"]["TIME_ZONE"] = TIME_ZONE
 
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
@@ -142,7 +149,7 @@ MEDIA_ROOT = Path(env("MEDIA_ROOT", BASE_DIR / "media"))
 SERVE_MEDIA = env_bool("SERVE_MEDIA", False)
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
-    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+    "staticfiles": {"BACKEND": "config.storage.VersionedStaticFilesStorage"},  # see config/storage.py
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -196,6 +203,7 @@ LOGGING = {
         "django.request": {"handlers": ["console"], "level": "ERROR"},
         "orders.notifications": {"handlers": ["console"], "level": "INFO"},
         "core.sms": {"handlers": ["console"], "level": "INFO"},
+        "core.views": {"handlers": ["console"], "level": "INFO"},  # CSRF failures, with the reason
         "parcels.notifications": {"handlers": ["console"], "level": "INFO"},
     },
 }

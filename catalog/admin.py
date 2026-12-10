@@ -2,16 +2,32 @@ from django.contrib import admin
 
 from django.utils import timezone
 
-from .models import Category, FlashSale, Product, ProductImage, ProductVariant, Review, WishlistItem
+from .models import Brand, Category, FlashSale, Product, ProductImage, ProductVariant, Review, WishlistItem
 
 
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
-    list_display = ["name", "parent", "sort_order"]
-    list_editable = ["sort_order"]
+    list_display = ["name", "parent", "icon", "sort_order"]
+    list_editable = ["icon", "sort_order"]
     list_filter = ["parent"]
     search_fields = ["name"]
     prepopulated_fields = {"slug": ["name"]}
+
+
+@admin.register(Brand)
+class BrandAdmin(admin.ModelAdmin):
+    """Sellers create brands by typing them. Fix spelling here; a product whose brand is deleted keeps no brand."""
+    list_display = ["name", "product_count"]
+    search_fields = ["name"]
+    prepopulated_fields = {"slug": ["name"]}
+
+    def get_queryset(self, request):
+        from django.db.models import Count
+        return super().get_queryset(request).annotate(n=Count("products"))
+
+    @admin.display(description="products", ordering="n")
+    def product_count(self, obj):
+        return obj.n
 
 
 class ProductImageInline(admin.TabularInline):
@@ -27,13 +43,19 @@ class ProductVariantInline(admin.TabularInline):
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
-    list_display = ["name", "store", "category", "price", "stock", "is_active", "is_featured", "created_at"]
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        if db_field.name == "variant_label":
+            from .forms import OptionTypeWidget
+            kwargs["widget"] = OptionTypeWidget()
+        return super().formfield_for_dbfield(db_field, request, **kwargs)
+
+    list_display = ["name", "store", "category", "brand", "price", "stock", "is_active", "is_featured", "created_at"]
     list_editable = ["is_active", "is_featured"]
     list_filter = ["is_active", "is_featured", "category", "store"]
-    search_fields = ["name", "store__name"]
+    search_fields = ["name", "store__name", "brand__name"]
     prepopulated_fields = {"slug": ["name"]}
-    autocomplete_fields = ["category"]
-    list_select_related = ["store", "category"]
+    autocomplete_fields = ["category", "brand"]
+    list_select_related = ["store", "category", "brand"]
     inlines = [ProductVariantInline, ProductImageInline]
 
     def save_related(self, request, form, formsets, change):

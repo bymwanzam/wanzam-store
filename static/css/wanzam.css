@@ -95,9 +95,9 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--t
 .badge-count { position: absolute; top: 0; left: 24px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px;
   background: var(--pink); color: #fff; font-size: .7rem; font-weight: 700; display: grid; place-items: center; }
 .catnav { background: var(--surface); border-bottom: 1px solid var(--line); }
-.catnav .container { display: flex; gap: .3rem; overflow-x: auto; padding: .4rem 0; scrollbar-width: none; }
-.catnav a { padding: .4rem .85rem; border-radius: 999px; font-size: .9rem; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
-.catnav a:hover, .catnav a.active { background: var(--soft); color: var(--pink); }
+.catnav-track { display: flex; gap: .3rem; overflow-x: auto; padding: .4rem 0; scrollbar-width: none; }
+.catnav-track a { padding: .4rem .85rem; border-radius: 999px; font-size: .9rem; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
+.catnav-track a:hover, .catnav-track a.active { background: var(--soft); color: var(--pink); }
 .user-menu { position: relative; }
 .user-menu > summary { list-style: none; cursor: pointer; }
 .user-menu > summary::-webkit-details-marker { display: none; }
@@ -355,8 +355,8 @@ main { min-height: 60vh; padding-bottom: 3rem; }
 
 /* ---------- Parcels ---------- */
 [hidden] { display: none !important; }
-.catnav a.nav-parcels { display: inline-flex; align-items: center; gap: .35rem; color: var(--teal-dark); font-weight: 600; }
-.catnav a.nav-parcels svg { width: 16px; height: 16px; }
+.catnav-track a.nav-parcels { display: inline-flex; align-items: center; gap: .35rem; color: var(--teal-dark); font-weight: 600; }
+.catnav-track a.nav-parcels svg { width: 16px; height: 16px; }
 .parcel-hero { background: linear-gradient(135deg, #00838f, var(--teal) 55%, #4dd0e1); }
 .track-panel { padding: 2rem; position: relative; z-index: 1; }
 .track-panel .card { color: var(--ink); box-shadow: 0 18px 40px rgba(0, 60, 70, .25); border: 0; }
@@ -484,3 +484,7 @@ a.stat:hover { border-color: var(--teal); color: inherit; }
   .progress li { font-size: .68rem; }
   .timeline li { grid-template-columns: 70px minmax(0, 1fr); }
 }
+
+/* Options drop-down (OptionTypeWidget): the text box shows only for "Other…". Browsers without :has() keep it shown. */
+select.vl-select:not(:has(option[value="__other__"]:checked)) + input.vl-other { display: none; }
+input.vl-other { margin-top: .5rem; }

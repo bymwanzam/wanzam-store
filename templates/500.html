@@ -1,0 +1,21 @@
+{% extends "errors/base.html" %}
+{% block title %}Something went wrong{% endblock %}
+{% block icon %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5Z"/></svg>{% endblock %}
+{% block code %}Error 500 · Problem on our side{% endblock %}
+{% block heading %}Sorry, something went wrong on our side{% endblock %}
+{% block lead %}This isn't your fault. Our site hit a problem while loading this page, and the error has been recorded so we can fix it.{% endblock %}
+{% block body %}
+<div class="why">
+  <strong>What you can do:</strong>
+  <ul>
+    <li>Wait a moment, then try again. Often it works the second time.</li>
+    <li><b>Placing an order or paying?</b> Check My orders before you try again, so you don't pay twice.</li>
+    <li>If it keeps happening, contact us and tell us what you were doing.</li>
+  </ul>
+</div>
+{% endblock %}
+{% block actions %}
+<button class="btn btn-brand" type="button" onclick="location.reload()">Try again</button>
+{% url 'orders:list' as orders_url %}{% if orders_url %}<a class="btn" href="{{ orders_url }}">My orders</a>{% endif %}
+<a class="btn" href="{{ home_url|default:'/' }}">Home page</a>
+{% endblock %}

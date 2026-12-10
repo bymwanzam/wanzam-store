@@ -34,7 +34,7 @@
   <div class="sidebar-layout sx-listing">
     <aside class="sx-card filters" id="filters">
       <button type="button" class="sx-filter-toggle" aria-expanded="false" aria-controls="filter-form" hidden>
-        <span>Filters{% if request.GET.min or request.GET.max or request.GET.in_stock or request.GET.on_sale or request.GET.flash %} <b class="sx-dot" aria-label="(active)"></b>{% endif %}</span><span aria-hidden="true">▾</span>
+        <span>Filters{% if request.GET.brand or request.GET.min or request.GET.max or request.GET.in_stock or request.GET.on_sale or request.GET.flash %} <b class="sx-dot" aria-label="(active)"></b>{% endif %}</span><span aria-hidden="true">▾</span>
       </button>
       <form method="get" id="filter-form">
         {% if filters.q %}<input type="hidden" name="q" value="{{ filters.q }}">{% endif %}
@@ -49,6 +49,12 @@
             {% for c in top_categories %}<li><a href="{{ c.get_absolute_url }}"{% if category.pk == c.pk %} class="active" aria-current="page"{% endif %}>{{ c.name }}<span aria-hidden="true">→</span></a></li>{% endfor %}
           {% endif %}
         </ul>
+        {% endif %}
+        {% if brand_choices %}
+        <h3>Brand</h3>
+        <div class="sx-brand-filter">
+          {% for b in brand_choices %}<label class="sx-check"><input type="checkbox" name="brand" value="{{ b.slug }}"{% if b.slug in filters.brands %} checked{% endif %}> {{ b.name }}</label>{% endfor %}
+        </div>
         {% endif %}
         <h3>Price ({{ CURRENCY_SYMBOL }})</h3>
         <div class="price-range">
@@ -68,7 +74,7 @@
       <div class="sx-card toolbar">
         <span><strong>{{ page.paginator.count }}</strong> <span class="muted">product{{ page.paginator.count|pluralize }}{% if page.paginator.num_pages > 1 %} · page {{ page.number }} of {{ page.paginator.num_pages }}{% endif %}</span></span>
         <form method="get" class="inline-form">
-          {% for key, value in request.GET.items %}{% if key != "sort" and key != "page" %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
+          {% for key, values in request.GET.lists %}{% if key != "sort" and key != "page" %}{% for value in values %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}{% endif %}{% endfor %}
           <label for="sort" class="small muted" style="margin:0">Sort by</label>
           <select id="sort" name="sort" onchange="this.form.submit()">
             {% for key, s in sorts.items %}<option value="{{ key }}"{% if filters.sort == key %} selected{% endif %}>{{ s.0 }}</option>{% endfor %}

@@ -86,7 +86,7 @@
 <script>
   // − / + change the quantity and save straight away; typing a number saves when you leave the box.
   document.querySelectorAll("[data-qty]").forEach(function (form) {
-    var input = form.querySelector("input");
+    var input = form.querySelector('input[name="quantity"]');  // not the hidden csrf token, which comes first
     form.classList.add("js");
     form.querySelectorAll("[data-step]").forEach(function (button) {
       button.addEventListener("click", function () {

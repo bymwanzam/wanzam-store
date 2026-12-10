@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 from stores.models import Store
 
 from .forms import ReviewForm
-from .models import Category, FlashSale, Product, Review, WishlistItem
+from .models import Brand, Category, FlashSale, Product, Review, WishlistItem
 
 SORTS = {
     "new": ("Newest", "-created_at"),
@@ -35,8 +35,11 @@ def _filtered(request, qs):
     if q:
         qs = qs.filter(
             Q(name__icontains=q) | Q(short_description__icontains=q)
-            | Q(category__name__icontains=q) | Q(store__name__icontains=q)
+            | Q(category__name__icontains=q) | Q(store__name__icontains=q) | Q(brand__name__icontains=q)
         )
+    brands = [b for b in request.GET.getlist("brand") if b]
+    if brands:
+        qs = qs.filter(brand__slug__in=brands)
     lo, hi = _decimal(request.GET.get("min")), _decimal(request.GET.get("max"))
     if lo is not None:
         qs = qs.filter(price__gte=lo)
@@ -51,10 +54,13 @@ def _filtered(request, qs):
         qs = qs.filter(pk__in=live_flash)
     sort = request.GET.get("sort", "new")
     qs = qs.order_by(SORTS.get(sort, SORTS["new"])[1], "pk")
-    return qs, {"q": q, "min": request.GET.get("min", ""), "max": request.GET.get("max", ""), "sort": sort}
+    return qs, {"q": q, "min": request.GET.get("min", ""), "max": request.GET.get("max", ""), "sort": sort,
+                "brands": brands}
 
 
 def _listing(request, qs, template_ctx):
+    # Brands on offer here (before the other filters), for the Brand filter.
+    brand_choices = Brand.objects.filter(pk__in=qs.order_by().values("brand_id")).only("name", "slug")
     qs, filters = _filtered(request, qs.select_related("store", "category").prefetch_related("variants"))
     page = Paginator(qs, PER_PAGE).get_page(request.GET.get("page"))
     page.object_list = FlashSale.attach(page.object_list)
@@ -63,6 +69,7 @@ def _listing(request, qs, template_ctx):
     ctx = {
         "page": page, "filters": filters, "sorts": SORTS, "querystring": params.urlencode(),
         "top_categories": Category.objects.filter(parent__isnull=True),
+        "brand_choices": brand_choices,
     }
     ctx.update(template_ctx)
     return render(request, "catalog/product_list.html", ctx)
@@ -73,6 +80,8 @@ def product_list(request):
         title = f'Results for "{request.GET["q"]}"'
     elif request.GET.get("flash"):
         title = "Flash sale"
+    elif len(request.GET.getlist("brand")) == 1 and (brand := Brand.objects.filter(slug=request.GET["brand"]).first()):
+        title = brand.name
     else:
         title = "Shop all products"
     return _listing(request, Product.objects.visible(), {"title": title})
@@ -92,7 +101,7 @@ def _rating_bars(reviews, total):
 
 def product_detail(request, slug):
     product = get_object_or_404(
-        Product.objects.visible().select_related("store", "category").prefetch_related("variants", "gallery"), slug=slug
+        Product.objects.visible().select_related("store", "category", "brand").prefetch_related("variants", "gallery"), slug=slug
     )
     reviews = product.reviews.select_related("user")
     stats = reviews.aggregate(avg=Avg("rating"), n=Count("pk"))

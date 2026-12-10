@@ -1,6 +1,7 @@
 {% load static shop %}<!DOCTYPE html>
 <html lang="en">
 <head>
+  <script>document.documentElement.classList.add("js")</script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ SITE_NAME }} — shop from local sellers{% endblock %}</title>
@@ -8,9 +9,10 @@
   {% include "partials/favicon.html" %}
   <link rel="stylesheet" href="{% static 'css/wanzam.css' %}">
   <link rel="stylesheet" href="{% static 'css/storefront.css' %}">
+  {% if site.christmas %}<link rel="stylesheet" href="{% static 'css/christmas.css' %}">{% endif %}
   {% block extra_head %}{% endblock %}
 </head>
-<body class="{% block body_class %}{% endblock %}">
+<body class="{% block body_class %}{% endblock %}{% if site.christmas %} xmas{% endif %}">
   <a class="sr-only" href="#main">Skip to content</a>
   <div class="topbar">
     <div class="container">
@@ -20,7 +22,9 @@
   </div>
 
   <header class="header">
+    {% if site.christmas %}<div class="xmas-snow" aria-hidden="true">{% for i in "123456789012345678901234" %}<i></i>{% endfor %}</div>{% endif %}
     <div class="container">
+      <button class="menu-toggle" type="button" data-drawer-open aria-controls="cat-drawer" aria-expanded="false" aria-label="Browse categories">{% include "partials/icon.html" with name="menu" %}</button>
       {% include "partials/logo.html" %}
       <form class="search" action="{% url 'catalog:product_list' %}" method="get" role="search">
         <label class="sr-only" for="q">Search products</label>
@@ -28,6 +32,20 @@
         <button class="btn btn-brand" type="submit" aria-label="Search">{% include "partials/icon.html" with name="search" %}</button>
       </form>
       <nav class="header-actions" aria-label="Account">
+        <details class="user-menu help-menu">
+          <summary class="icon-link">{% include "partials/icon.html" with name="help" %}<span class="label">Help</span></summary>
+          <div class="menu">
+            <a href="{% url 'core:help' %}"><strong>Help Center</strong></a>
+            {% for t in help_topics %}<a href="{% url 'core:help' %}#{{ t.slug }}">{{ t.title }}</a>{% endfor %}
+            <a href="{% url 'orders:list' %}">Track my orders</a>
+            <hr>
+            <div class="help-menu-actions">
+              {% if help_whatsapp %}<a class="help-wa" href="{{ help_whatsapp }}" target="_blank" rel="noopener">{% include "partials/icon.html" with name="whatsapp" %}WhatsApp</a>{% endif %}
+              {% with p=contact_phones|first %}{% if p %}<a class="help-call" href="tel:{{ p.tel }}">{% include "partials/icon.html" with name="phone" %}Call {{ p.number }}</a>{% endif %}{% endwith %}
+              {% if not help_whatsapp and not contact_phones %}<a class="help-call" href="{% url 'core:contact' %}">Contact us</a>{% endif %}
+            </div>
+          </div>
+        </details>
         {% if user.is_authenticated %}
         <details class="user-menu">
           <summary class="icon-link">{% include "partials/icon.html" with name="user" %}<span class="label">{{ user.first_name|default:"Account" }}</span></summary>
@@ -56,14 +74,7 @@
       </nav>
     </div>
   </header>
-  <nav class="catnav" aria-label="Categories">
-    <div class="container">
-      <a href="{% url 'catalog:product_list' %}">All products</a>
-      {% for c in nav_categories %}<a href="{{ c.get_absolute_url }}"{% if category and category.pk == c.pk %} class="active"{% endif %}>{{ c.name }}</a>{% endfor %}
-      <a href="{% url 'catalog:store_list' %}">Stores</a>
-      <a href="{% url 'parcels:landing' %}" class="nav-parcels{% if request.resolver_match.app_name == 'parcels' %} active{% endif %}">{% include "partials/icon.html" with name="truck" %} Parcels</a>
-    </div>
-  </nav>
+  {% include "partials/catmenu.html" %}
 
   <main id="main">
     {% if messages %}
@@ -101,11 +112,13 @@
         {% if site.opening_hours %}<li><span aria-hidden="true">◷</span>{{ site.opening_hours }}</li>{% endif %}
       </ul></div>
     </div>
+    {% if site.christmas %}<p class="xmas-wish">Merry Christmas and a happy New Year from all of us at {{ SITE_NAME }}!</p>{% endif %}
     <div class="legal container">
       <span>© {% now "Y" %} {{ SITE_NAME }}.{% if site.copyright_text %} {{ site.copyright_text }}{% endif %}</span>
       {% if site.designed_by %}<span class="designed-by">Designed by {% if site.designed_by_url %}<a href="{{ site.designed_by_url }}" target="_blank" rel="noopener">{{ site.designed_by }}</a>{% else %}{{ site.designed_by }}{% endif %}</span>{% endif %}
     </div>
   </footer>
+  <script src="{% static 'js/catmenu.js' %}" defer></script>
   <script src="{% static 'js/countdown.js' %}" defer></script>
   <script src="{% static 'js/phone-carousel.js' %}" defer></script>
   {% block scripts %}{% endblock %}

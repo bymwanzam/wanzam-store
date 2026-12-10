@@ -1,0 +1,107 @@
+{% comment %}
+Category bar with a drop-down panel per category (desktop). Without JavaScript the bar is plain links.
+Panels sit outside the scrolling track so the track's overflow can't clip them; static/js/catmenu.js opens them.
+{% endcomment %}
+<nav class="catnav" aria-label="Categories" data-catnav>
+  <div class="container catnav-inner">
+    <button class="catnav-arrow prev" type="button" aria-label="Scroll categories left" tabindex="-1" hidden>{% include "partials/icon.html" with name="chevron-left" %}</button>
+    <div class="catnav-track" data-track>
+      <a href="{% url 'catalog:product_list' %}"{% if request.resolver_match.url_name == 'product_list' %} class="active"{% endif %}>{% include "partials/icon.html" with name="grid" %}All products</a>
+      {% for c in category_menu %}
+      <a href="{{ c.url }}" data-mega="{{ c.slug }}"{% if c.groups or c.brands or c.stores or c.products %} aria-controls="mega-{{ c.slug }}" aria-expanded="false"{% endif %}{% if category and c.slug == category.slug or category and c.slug == category.parent.slug or category and c.slug == category.parent.parent.slug %} class="active"{% endif %}>{% include "partials/icon.html" with name=c.icon %}{{ c.name }}</a>
+      {% endfor %}
+      <a href="{% url 'catalog:store_list' %}">{% include "partials/icon.html" with name="store" %}Stores</a>
+      <a href="{% url 'parcels:landing' %}" class="nav-parcels{% if request.resolver_match.app_name == 'parcels' %} active{% endif %}">{% include "partials/icon.html" with name="truck" %}Parcels</a>
+    </div>
+    <button class="catnav-arrow next" type="button" aria-label="Scroll categories right" tabindex="-1" hidden>{% include "partials/icon.html" with name="chevron-right" %}</button>
+  </div>
+
+  {% for c in category_menu %}{% if c.groups or c.brands or c.stores or c.products %}
+  <div class="mega" id="mega-{{ c.slug }}" data-panel="{{ c.slug }}" hidden>
+    <div class="container">
+      <div class="mega-grid{% if c.brands %} with-brands{% endif %}">
+        <div class="mega-col mega-cats">
+          <h3><a href="{{ c.url }}">{{ c.name }}</a></h3>
+          <ul>
+            {% for g in c.groups %}{% if not g.links %}<li><a href="{{ g.url }}">{{ g.name }}</a></li>{% endif %}{% endfor %}
+            <li><a class="mega-see-all" href="{{ c.url }}">See all {{ c.name }}</a></li>
+          </ul>
+          {% for g in c.groups %}{% if g.links %}
+          <h3><a href="{{ g.url }}">{{ g.name }}</a></h3>
+          <ul>
+            {% for l in g.links %}<li><a href="{{ l.url }}">{{ l.name }}</a></li>{% endfor %}
+            <li><a class="mega-see-all" href="{{ g.url }}">All {{ g.name }}</a></li>
+          </ul>
+          {% endif %}{% endfor %}
+        </div>
+        {% if c.brands %}
+        <div class="mega-col">
+          <h3>Top brands</h3>
+          <ul>{% for b in c.brands %}<li><a href="{{ b.url }}">{{ b.name }}</a></li>{% endfor %}</ul>
+        </div>
+        {% endif %}
+        <div class="mega-col">
+          <h3>Top stores</h3>
+          {% if c.stores %}<ul>{% for s in c.stores %}<li><a href="{{ s.url }}">{{ s.name }}</a></li>{% endfor %}</ul>
+          {% else %}<p class="mega-empty">No stores yet.</p>{% endif %}
+        </div>
+        <div class="mega-col">
+          <h3>Top products</h3>
+          {% if c.products %}<ul>{% for p in c.products %}<li><a href="{{ p.url }}">{{ p.name }}</a></li>{% endfor %}</ul>
+          {% else %}<p class="mega-empty">No products yet.</p>{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}{% endfor %}
+</nav>
+
+{# Phone menu: opened by the ☰ button in the header. Tapping a category with subcategories slides to its list. #}
+<div class="drawer" id="cat-drawer" data-drawer hidden>
+  <div class="drawer-backdrop" data-drawer-close></div>
+  <div class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="cat-drawer-title">
+    <div class="drawer-head">
+      <span id="cat-drawer-title">Shop by category</span>
+      <button class="drawer-close" type="button" data-drawer-close aria-label="Close menu">{% include "partials/icon.html" with name="close" %}</button>
+    </div>
+    <div class="drawer-body">
+      <div class="drawer-view" data-view="root">
+        <ul class="drawer-list">
+          {% for c in category_menu %}
+          <li>{% if c.groups %}
+            <button type="button" data-view-open="{{ c.slug }}">{% include "partials/icon.html" with name=c.icon %}<span>{{ c.name }}</span><span class="drawer-chev">{% include "partials/icon.html" with name="chevron-right" %}</span></button>
+          {% else %}
+            <a href="{{ c.url }}">{% include "partials/icon.html" with name=c.icon %}<span>{{ c.name }}</span></a>
+          {% endif %}</li>
+          {% endfor %}
+        </ul>
+        <ul class="drawer-list drawer-extra">
+          <li><a href="{% url 'catalog:product_list' %}">{% include "partials/icon.html" with name="grid" %}<span>All products</span></a></li>
+          <li><a href="{% url 'catalog:product_list' %}?on_sale=1">{% include "partials/icon.html" with name="tag" %}<span>Deals</span></a></li>
+          <li><a href="{% url 'catalog:store_list' %}">{% include "partials/icon.html" with name="store" %}<span>Stores</span></a></li>
+          <li><a href="{% url 'parcels:landing' %}">{% include "partials/icon.html" with name="truck" %}<span>Send a parcel</span></a></li>
+          <li><a href="{% url 'core:sell' %}">{% include "partials/icon.html" with name="box" %}<span>Sell on {{ SITE_NAME }}</span></a></li>
+        </ul>
+        <ul class="drawer-list drawer-extra">
+          <li><a href="{% url 'core:help' %}">{% include "partials/icon.html" with name="help" %}<span>Help Center</span></a></li>
+          <li><a href="{% url 'orders:list' %}">{% include "partials/icon.html" with name="truck" %}<span>Track my orders</span></a></li>
+          {% if help_whatsapp %}<li><a href="{{ help_whatsapp }}" target="_blank" rel="noopener">{% include "partials/icon.html" with name="whatsapp" %}<span>WhatsApp us</span></a></li>{% endif %}
+          {% with p=contact_phones|first %}{% if p %}<li><a href="tel:{{ p.tel }}">{% include "partials/icon.html" with name="phone" %}<span>Call {{ p.number }}</span></a></li>{% endif %}{% endwith %}
+        </ul>
+      </div>
+      {% for c in category_menu %}{% if c.groups %}
+      <div class="drawer-view" data-view="{{ c.slug }}" hidden>
+        <button class="drawer-back" type="button" data-view-back>{% include "partials/icon.html" with name="chevron-left" %}All categories</button>
+        <a class="drawer-title" href="{{ c.url }}">{% include "partials/icon.html" with name=c.icon %}<span>{{ c.name }}</span><small>See all</small></a>
+        <ul class="drawer-list drawer-subs">
+          {% for g in c.groups %}
+          <li><a href="{{ g.url }}"><span>{{ g.name }}</span></a>
+            {% if g.links %}<ul>{% for l in g.links %}<li><a href="{{ l.url }}">{{ l.name }}</a></li>{% endfor %}</ul>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}{% endfor %}
+    </div>
+  </div>
+</div>

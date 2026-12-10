@@ -1080,3 +1080,110 @@ class BackgroundTaskTests(MarketplaceTestCase):
                 self.assertLogs("core.tasks", level="ERROR"), self.captureOnCommitCallbacks(execute=True):
             resp = self.checkout()
         self.assertRedirects(resp, Order.objects.get().get_absolute_url())
+
+
+class CsrfFailureTests(TestCase):
+    """An out-of-date form token sends the shopper back with a message, not a bare 403 page."""
+
+    def setUp(self):
+        from django.test import Client
+        self.client = Client(enforce_csrf_checks=True)
+
+    def test_stale_token_goes_back_to_the_page(self):
+        cart = reverse("cart:detail")
+        self.client.get(cart)
+        with self.assertLogs("core.views", "WARNING"):
+            resp = self.client.post(reverse("cart:update", args=["x"]), {"quantity": 1, "csrfmiddlewaretoken": "stale"},
+                                    HTTP_REFERER="http://testserver" + cart)
+        self.assertRedirects(resp, "http://testserver" + cart, fetch_redirect_response=False)
+        page = self.client.get(cart)
+        self.assertContains(page, "That page had expired")
+
+    def test_foreign_referer_goes_home(self):
+        with self.assertLogs("core.views", "WARNING"):
+            resp = self.client.post(reverse("cart:update", args=["x"]), {"quantity": 1},
+                                    HTTP_REFERER="https://evil.example/")
+        self.assertRedirects(resp, "/", fetch_redirect_response=False)
+
+
+class ErrorPageTests(TestCase):
+    """Errors show a branded page that says what happened and what to do next."""
+
+    def test_missing_page(self):
+        resp = self.client.get("/no-such-page/")
+        self.assertEqual(resp.status_code, 404)
+        self.assertContains(resp, "We couldn't find that page", status_code=404)
+        self.assertContains(resp, 'action="%s"' % reverse("catalog:product_list"), status_code=404)
+
+    def test_server_error_page(self):
+        from django.test import RequestFactory
+        from core.views import server_error
+        resp = server_error(RequestFactory().get("/"))
+        self.assertEqual(resp.status_code, 500)
+        self.assertIn("something went wrong on our side", resp.content.decode())
+        self.assertIn(reverse("orders:list"), resp.content.decode())
+
+    def test_server_error_page_without_database(self):
+        from django.test import RequestFactory
+        from core.views import server_error
+        with mock.patch("core.views.SiteSettings.load", side_effect=RuntimeError("db down")):
+            resp = server_error(RequestFactory().get("/"))
+        self.assertEqual(resp.status_code, 500)
+        self.assertIn("something went wrong on our side", resp.content.decode())
+
+
+class HelpTests(TestCase):
+    """The Help Center page and the header's Help menu."""
+
+    def test_help_center_lists_the_starter_topics(self):
+        page = self.client.get(reverse("core:help"))
+        for slug in ["place-an-order", "pay-for-your-order", "delivery-and-tracking", "cancel-an-order", "returns-and-refunds"]:
+            self.assertContains(page, f'id="{slug}"')
+        self.assertContains(page, "<ol><li>Open My orders and choose the order.</li>", html=False)
+
+    def test_header_menu_follows_the_admin(self):
+        from core.models import HelpTopic
+        cache.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            HelpTopic.objects.filter(slug="returns-and-refunds").update(is_active=False)
+            HelpTopic.objects.create(title="Gift cards", slug="gift-cards", body="Soon.")
+        page = self.client.get(reverse("core:home"))
+        self.assertContains(page, 'href="/help/#gift-cards"')
+        self.assertNotContains(page, 'href="/help/#returns-and-refunds"')
+
+    def test_help_text_is_escaped(self):
+        from core.templatetags.helptext import help_body
+        self.assertEqual(help_body("Hi <b>\n\n1. One\n2. Two"), "<p>Hi &lt;b&gt;</p><ol><li>One</li><li>Two</li></ol>")
+
+
+class StaticVersionTests(TestCase):
+    """Stylesheets and scripts carry a version, so browsers don't keep a week-old copy after an update."""
+
+    def test_css_and_js_links_are_versioned(self):
+        page = self.client.get(reverse("core:home")).content.decode()
+        self.assertRegex(page, r'/static/css/storefront\.css\?v=[0-9a-f]{10}"')
+        self.assertRegex(page, r'/static/js/catmenu\.js\?v=[0-9a-f]{10}"')
+
+
+class ChristmasThemeTests(TestCase):
+    """The Christmas look turns itself on in December and off after 6 January, unless the admin overrides it."""
+
+    def look(self, theme, day):
+        from datetime import date
+        from core.models import SiteSettings
+        site, _ = SiteSettings.objects.get_or_create(pk=1)
+        site.seasonal_theme = theme
+        site.save()
+        cache.clear()
+        with mock.patch("django.utils.timezone.localdate", return_value=date(*day)):
+            return "christmas.css" in self.client.get(reverse("core:home")).content.decode()
+
+    def test_automatic_follows_the_calendar(self):
+        self.assertTrue(self.look("auto", (2026, 12, 1)))
+        self.assertTrue(self.look("auto", (2027, 1, 6)))
+        self.assertFalse(self.look("auto", (2027, 1, 7)))
+        self.assertFalse(self.look("auto", (2026, 11, 30)))
+
+    def test_admin_can_force_it(self):
+        self.assertTrue(self.look("christmas", (2027, 3, 1)))
+        self.assertFalse(self.look("off", (2026, 12, 25)))

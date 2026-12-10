@@ -9,9 +9,11 @@
     <div class="form-grid">
       {% include "partials/field.html" with field=form.name span=1 %}
       {% include "partials/field.html" with field=form.category %}
-      {% include "partials/field.html" with field=form.stock %}
+      {% include "partials/field.html" with field=form.brand_name %}
       {% include "partials/field.html" with field=form.price %}
       {% include "partials/field.html" with field=form.compare_at_price %}
+      {% include "partials/field.html" with field=form.stock %}
+      <datalist id="brand-list">{% for b in brands %}<option value="{{ b }}">{% endfor %}</datalist>
       {% include "partials/field.html" with field=form.short_description span=1 %}
       {% include "partials/field.html" with field=form.description span=1 %}
       {% include "partials/field.html" with field=form.is_active span=1 %}

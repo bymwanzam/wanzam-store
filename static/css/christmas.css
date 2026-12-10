@@ -1,0 +1,85 @@
+/* Christmas look: loaded only while Site settings → Seasonal look is on (automatic: 1 December to 6 January).
+   Decoration only: nothing here changes layout, and moving parts stop for visitors who turn animations off. */
+
+/* ---------- Snow falling inside the dark header ---------- */
+.xmas .header > .container { position: relative; z-index: 1; }
+.xmas-snow { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.xmas-snow i { position: absolute; top: -10px; width: 5px; height: 5px; border-radius: 50%; background: #fff; opacity: .75;
+  animation: xmas-fall 9s linear infinite; }
+.xmas-snow i:nth-child(3n) { width: 3px; height: 3px; opacity: .55; animation-duration: 12s; }
+.xmas-snow i:nth-child(4n) { width: 7px; height: 7px; opacity: .35; filter: blur(1px); animation-duration: 15s; }
+.xmas-snow i:nth-child(1)  { left: 2%;  animation-delay: -1s; }
+.xmas-snow i:nth-child(2)  { left: 6%;  animation-delay: -6s; }
+.xmas-snow i:nth-child(3)  { left: 10%; animation-delay: -3s; }
+.xmas-snow i:nth-child(4)  { left: 15%; animation-delay: -9s; }
+.xmas-snow i:nth-child(5)  { left: 19%; animation-delay: -4s; }
+.xmas-snow i:nth-child(6)  { left: 23%; animation-delay: -11s; }
+.xmas-snow i:nth-child(7)  { left: 28%; animation-delay: -2s; }
+.xmas-snow i:nth-child(8)  { left: 32%; animation-delay: -7s; }
+.xmas-snow i:nth-child(9)  { left: 37%; animation-delay: -13s; }
+.xmas-snow i:nth-child(10) { left: 41%; animation-delay: -5s; }
+.xmas-snow i:nth-child(11) { left: 46%; animation-delay: -8s; }
+.xmas-snow i:nth-child(12) { left: 50%; animation-delay: -1.5s; }
+.xmas-snow i:nth-child(13) { left: 54%; animation-delay: -10s; }
+.xmas-snow i:nth-child(14) { left: 59%; animation-delay: -3.5s; }
+.xmas-snow i:nth-child(15) { left: 63%; animation-delay: -12s; }
+.xmas-snow i:nth-child(16) { left: 68%; animation-delay: -6.5s; }
+.xmas-snow i:nth-child(17) { left: 72%; animation-delay: -2.5s; }
+.xmas-snow i:nth-child(18) { left: 77%; animation-delay: -9.5s; }
+.xmas-snow i:nth-child(19) { left: 81%; animation-delay: -4.5s; }
+.xmas-snow i:nth-child(20) { left: 85%; animation-delay: -14s; }
+.xmas-snow i:nth-child(21) { left: 89%; animation-delay: -7.5s; }
+.xmas-snow i:nth-child(22) { left: 93%; animation-delay: -0.5s; }
+.xmas-snow i:nth-child(23) { left: 96%; animation-delay: -11.5s; }
+.xmas-snow i:nth-child(24) { left: 99%; animation-delay: -5.5s; }
+@keyframes xmas-fall {
+  0%   { transform: translate(0, 0); }
+  50%  { transform: translate(14px, 70px); }
+  100% { transform: translate(-6px, 150px); }
+}
+
+/* ---------- Christmas lights along the bottom of the header ---------- */
+.xmas .header::after { height: 12px; bottom: 0; z-index: 2;
+  background:
+    radial-gradient(circle at 12px 7px, #ff4d4d 0 3.5px, transparent 4.5px) 0 0 / 96px 12px repeat-x,
+    radial-gradient(circle at 36px 7px, #ffd54f 0 3.5px, transparent 4.5px) 0 0 / 96px 12px repeat-x,
+    radial-gradient(circle at 60px 7px, #4caf50 0 3.5px, transparent 4.5px) 0 0 / 96px 12px repeat-x,
+    radial-gradient(circle at 84px 7px, #40c4ff 0 3.5px, transparent 4.5px) 0 0 / 96px 12px repeat-x,
+    linear-gradient(#0b0c10, #0b0c10) 0 3px / 100% 1.5px no-repeat;
+  animation: xmas-twinkle 1.6s ease-in-out infinite alternate; }
+.xmas .header::before { content: ""; position: absolute; left: 48px; right: 0; bottom: 0; height: 12px; z-index: 2; pointer-events: none;
+  background:
+    radial-gradient(circle at 12px 7px, #4caf50 0 3.5px, transparent 4.5px) 0 0 / 96px 12px repeat-x,
+    radial-gradient(circle at 36px 7px, #ff4d4d 0 3.5px, transparent 4.5px) 0 0 / 96px 12px repeat-x;
+  filter: drop-shadow(0 0 4px rgba(255, 220, 120, .9));
+  animation: xmas-twinkle 1.6s ease-in-out infinite alternate-reverse; }
+@keyframes xmas-twinkle { from { opacity: .45; } to { opacity: 1; } }
+.xmas-snow { overflow: hidden; }  /* the snow stays inside the header; the Help and account drop-downs still open below */
+
+/* ---------- Greeting on the home page ---------- */
+.xmas-ribbon { display: flex; align-items: center; gap: 1rem; margin: 1.2rem 0 0; padding: .9rem 1.3rem; border-radius: 16px;
+  color: #fff; position: relative; overflow: hidden; box-shadow: 0 10px 26px rgba(176, 26, 40, .25);
+  background: linear-gradient(135deg, #b3122a 0%, #d81b3c 55%, #0f7a3d 140%); }
+.xmas-ribbon::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .18;
+  background: repeating-linear-gradient(-45deg, #fff 0 10px, transparent 10px 26px); }
+.xmas-ribbon > * { position: relative; }
+.xmas-ribbon:hover { color: #fff; filter: brightness(1.05); }
+.xmas-ribbon-tree { font-size: 1.8rem; line-height: 1; }
+.xmas-ribbon strong { margin-right: .35rem; }
+.xmas-ribbon-cta { margin-left: auto; flex: none; padding: .45rem .95rem; border-radius: 999px; background: #fff; color: #b3122a; font-weight: 800; font-size: .9rem; }
+
+/* ---------- Snow resting on the footer, and a wish ---------- */
+.xmas .footer::before { height: 16px; top: -1px; background:
+  radial-gradient(circle at 14px 0, #fff 0 13px, transparent 14px) 0 0 / 40px 16px repeat-x,
+  radial-gradient(circle at 34px 0, #fff 0 9px, transparent 10px) 0 0 / 40px 16px repeat-x; }
+.xmas-wish { max-width: 1200px; margin: 0 auto; padding: 0 1rem 1rem; text-align: center; color: #ffd3a3; font-weight: 650; font-size: .95rem; }
+
+@media (max-width: 760px) {
+  .xmas-snow i:nth-child(n+13) { display: none; }
+  .xmas-ribbon { flex-wrap: wrap; gap: .6rem; padding: .9rem 1rem; }
+  .xmas-ribbon-cta { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xmas-snow { display: none; }
+  .xmas .header::after, .xmas .header::before { animation: none; opacity: 1; }
+}

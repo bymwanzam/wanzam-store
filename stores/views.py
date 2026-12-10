@@ -12,7 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from catalog.models import Product, ProductImage
+from catalog.models import Brand, Product, ProductImage
 from orders import notifications
 from orders.models import Order, OrderItem
 
@@ -159,6 +159,7 @@ def _product_form(request, store, product=None):
     return render(request, "stores/product_form.html", {
         "store": store, "form": form, "variants": variants, "product": product, "creating": not editing,
         "gallery": product.gallery.all() if editing else [], "max_gallery": MAX_GALLERY,
+        "brands": Brand.objects.values_list("name", flat=True),
     })
 
 

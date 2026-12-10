@@ -1,10 +1,44 @@
+import logging
+
+from django.conf import settings
+from django.contrib import messages
 from django.db.models import Count, F, Q
-from django.shortcuts import render
+from django.http import HttpResponseServerError
+from django.shortcuts import redirect, render
+from django.template.loader import render_to_string
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from catalog.models import Category, FlashSale, Product
 
-from .models import Banner
+from .models import Banner, HelpTopic, SiteSettings
 from stores.models import Store
+
+log = logging.getLogger(__name__)
+
+
+def csrf_failure(request, reason=""):
+    """A form's security token was missing or out of date, usually a page left open across a sign-in or sign-out,
+    or reopened with Back. Send the shopper back to where they were instead of showing a bare 403."""
+    log.warning("CSRF failure on %s %s: %s", request.method, request.path, reason)
+    messages.warning(request, "That page had expired, so nothing was changed. Please try again.")
+    back = request.META.get("HTTP_REFERER", "")
+    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        back = "/"
+    return redirect(back)
+
+
+def server_error(request):
+    """The friendly 500 page. It is rendered without the shop's context processors, because the database or
+    a template may be what broke; the shop's name is looked up once and replaced by the setting if that fails too."""
+    try:
+        name = SiteSettings.load()[0].site_name
+    except Exception:
+        name = settings.SITE_NAME
+    try:
+        return HttpResponseServerError(render_to_string("500.html", {"SITE_NAME": name, "request": request}))
+    except Exception:
+        log.exception("The 500 page itself failed to render")
+        return HttpResponseServerError("<h1>Sorry, something went wrong on our side.</h1><p>Please try again in a moment.</p>")
 
 
 def home(request):
@@ -48,3 +82,7 @@ def contact(request):
 
 def sell(request):
     return render(request, "core/sell.html")
+
+
+def help_center(request):
+    return render(request, "core/help.html", {"topics": HelpTopic.objects.filter(is_active=True)})

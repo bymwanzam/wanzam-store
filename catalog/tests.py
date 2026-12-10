@@ -195,3 +195,130 @@ class VendorProductFormTests(MarketplaceTestCase):
                 "opt-MAX_NUM_FORMS": "50", "remove_photo": [other.pk]}
         self.client.post(reverse("stores:product_edit", args=[self.pa.pk]), data)
         self.assertTrue(ProductImage.objects.filter(pk=other.pk).exists())
+
+
+class CategoryMenuTests(MarketplaceTestCase):
+    """The category bar's drop-down panels and the phone menu."""
+
+    def setUp(self):
+        super().setUp()
+        from catalog.menu import clear_menu_cache
+        clear_menu_cache()
+
+    def test_menu_lists_subcategories_stores_and_best_sellers(self):
+        from catalog.menu import build_menu
+        from catalog.models import Category
+        phones = Category.objects.create(name="Phones", parent=self.cat)
+        Category.objects.create(name="Android", parent=phones)
+        Category.objects.create(name="Cables", parent=self.cat)
+        self.pb.category = phones
+        self.pb.save()
+        order = Order.objects.create(user=self.shopper, full_name="C", email="c@x.com", phone="0240000000",
+                                     address="1", city="Accra", subtotal=50, total=50)
+        OrderItem.objects.create(order=order, product=self.pb, store=self.store_b, product_name="Speaker",
+                                 unit_price=50, quantity=4, line_total=200)
+        hidden = Product.objects.create(store=self.store_a, category=self.cat, name="Unlisted", price=1, is_active=False)
+
+        menu = build_menu()
+        self.assertEqual([c["name"] for c in menu], ["Gadgets"])
+        gadgets = menu[0]
+        self.assertEqual(gadgets["icon"], "more")
+        self.assertEqual([(g["name"], [l["name"] for l in g["links"]]) for g in gadgets["groups"]],
+                         [("Cables", []), ("Phones", ["Android"])])
+        # Best seller first, and products from subcategories count; unlisted products never show.
+        self.assertEqual([p["name"] for p in gadgets["products"]], ["Speaker", "Phone"])
+        self.assertNotIn(hidden.name, [p["name"] for p in gadgets["products"]])
+        self.assertEqual({s["name"] for s in gadgets["stores"]}, {"Store A", "Store B"})
+
+    def test_icon_is_guessed_from_the_name(self):
+        from catalog.models import Category
+        guesses = {n: Category(name=n).menu_icon for n in
+                   ["Phones & Tablets", "Health & Beauty", "Baby Products", "Gaming", "Cardigans", "Women"]}
+        self.assertEqual(guesses, {"Phones & Tablets": "phone", "Health & Beauty": "beauty", "Baby Products": "baby",
+                                   "Gaming": "gaming", "Cardigans": "more", "Women": "fashion"})
+        self.assertEqual(Category(name="Gadgets", icon="gift").menu_icon, "gift")
+
+    def test_pages_show_the_menu_and_category_changes_refresh_it(self):
+        from catalog.models import Category
+        page = self.client.get(reverse("core:home"))
+        self.assertContains(page, 'data-mega="gadgets"')
+        self.assertContains(page, 'id="mega-gadgets"')
+        self.assertContains(page, 'data-drawer-open')
+        with self.captureOnCommitCallbacks(execute=True):
+            Category.objects.create(name="Fashion")
+        page = self.client.get(reverse("core:home"))
+        self.assertContains(page, 'data-mega="fashion"')
+
+    def test_category_page_marks_its_top_category_active(self):
+        from catalog.models import Category
+        sub = Category.objects.create(name="Phones", parent=self.cat)
+        page = self.client.get(sub.get_absolute_url())
+        self.assertContains(page, 'data-mega="gadgets" aria-controls="mega-gadgets" aria-expanded="false" class="active"')
+
+
+class BrandTests(MarketplaceTestCase):
+    def test_seller_types_a_brand_and_the_same_name_is_reused(self):
+        from catalog.models import Brand
+        self.client.force_login(self.vendor_a)
+        data = {"name": "Galaxy A15", "category": self.cat.pk, "brand_name": "  samsung ", "price": "900", "stock": "2",
+                "is_active": "on", "opt-TOTAL_FORMS": "0", "opt-INITIAL_FORMS": "0"}
+        Brand.objects.create(name="Samsung")
+        resp = self.client.post(reverse("stores:product_create"), data)
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(Product.objects.get(name="Galaxy A15").brand.name, "Samsung")
+        self.assertEqual(Brand.objects.count(), 1)
+        resp = self.client.post(reverse("stores:product_create"), {**data, "name": "Bag", "brand_name": "Kente Co"})
+        self.assertEqual(Product.objects.get(name="Bag").brand.name, "Kente Co")
+        resp = self.client.post(reverse("stores:product_create"), {**data, "name": "Plain", "brand_name": ""})
+        self.assertIsNone(Product.objects.get(name="Plain").brand)
+
+    def test_brand_filter_search_and_product_page(self):
+        from catalog.menu import build_menu
+        from catalog.models import Brand
+        nova = Brand.objects.create(name="Nova")
+        self.pa.brand = nova
+        self.pa.save()
+        page = self.client.get(reverse("catalog:product_list"), {"brand": "nova"})
+        self.assertEqual([p.pk for p in page.context["page"].object_list], [self.pa.pk])
+        self.assertContains(page, "<h1>Nova</h1>", html=True)
+        self.assertContains(page, 'name="brand" value="nova"')
+        found = self.client.get(reverse("catalog:product_list"), {"q": "nova"})
+        self.assertEqual([p.pk for p in found.context["page"].object_list], [self.pa.pk])
+        detail = self.client.get(self.pa.get_absolute_url())
+        self.assertContains(detail, "More from Nova")
+        self.assertEqual(build_menu()[0]["brands"], [{"name": "Nova", "url": self.cat.get_absolute_url() + "?brand=nova"}])
+
+
+class OptionTypeWidgetTests(MarketplaceTestCase):
+    """The product's "Options" is picked from a list, with "Other…" for anything else."""
+
+    def post(self, **extra):
+        self.client.force_login(self.vendor_a)
+        data = {"name": "Tee", "category": self.cat.pk, "price": "50", "stock": "1", "is_active": "on",
+                "opt-TOTAL_FORMS": "0", "opt-INITIAL_FORMS": "0", **extra}
+        self.client.post(reverse("stores:product_create"), data)
+        return Product.objects.get(name="Tee").variant_label
+
+    def test_picked_from_the_list(self):
+        self.assertEqual(self.post(variant_label_0="Size / Colour", variant_label_1=""), "Size / Colour")
+
+    def test_other_uses_the_typed_text(self):
+        self.assertEqual(self.post(variant_label_0="__other__", variant_label_1="  Ring size "), "Ring size")
+
+    def test_none(self):
+        self.assertEqual(self.post(variant_label_0="", variant_label_1="ignored"), "")
+
+    def test_existing_values_show_selected(self):
+        from catalog.forms import OptionTypeWidget
+        w = OptionTypeWidget()
+        self.assertEqual(w.decompress("colour"), ["Colour", ""])
+        self.assertEqual(w.decompress("Ring size"), ["__other__", "Ring size"])
+        self.assertEqual(w.decompress(""), ["", ""])
+
+    def test_admin_page_shows_the_drop_down(self):
+        from accounts.models import User
+        admin = User.objects.create_superuser("boss@x.com", "pw-12345!")
+        self.client.force_login(admin)
+        page = self.client.get(reverse("admin:catalog_product_change", args=[self.pa.pk]))
+        self.assertContains(page, 'name="variant_label_0"')
+        self.assertContains(page, 'Other… (type it)')

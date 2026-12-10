@@ -29,3 +29,6 @@ urlpatterns += [
     path("", include("core.urls")),
     path("", include("catalog.urls")),
 ]
+
+# A friendly page in the shop's colours when the site breaks (404, 403 and 400 use templates/<code>.html directly).
+handler500 = "core.views.server_error"

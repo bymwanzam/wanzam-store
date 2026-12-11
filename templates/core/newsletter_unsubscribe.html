@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Newsletter · {{ SITE_NAME }}{% endblock %}
+{% block welcome_popup %}{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="wz-unsub">
+    {% if done or not sub.is_active %}
+    <h1>You're unsubscribed</h1>
+    <p class="muted">We won't send any more newsletters to <strong>{{ sub.email }}</strong>. Changed your mind? You can sign up again any time.</p>
+    <a class="btn btn-brand" href="{% url 'core:home' %}">Back to the shop</a>
+    {% else %}
+    <h1>Unsubscribe from our newsletter?</h1>
+    <p class="muted">We'll stop sending deal emails to <strong>{{ sub.email }}</strong>. Order and delivery updates still arrive as usual.</p>
+    <form method="post">{% csrf_token %}
+      <button class="btn btn-brand" type="submit">Unsubscribe</button>
+      <a class="btn btn-ghost" href="{% url 'core:home' %}">Keep me subscribed</a>
+    </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

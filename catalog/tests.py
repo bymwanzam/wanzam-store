@@ -322,3 +322,34 @@ class OptionTypeWidgetTests(MarketplaceTestCase):
         page = self.client.get(reverse("admin:catalog_product_change", args=[self.pa.pk]))
         self.assertContains(page, 'name="variant_label_0"')
         self.assertContains(page, 'Other… (type it)')
+
+
+class OptionOrderTests(MarketplaceTestCase):
+    """Ticked or typed in any order, options are listed S, M, L... (and M / Black, M / White, L / Black...)."""
+
+    def save_options(self, label, names):
+        self.client.force_login(self.vendor_a)
+        data = {"name": "Tee", "category": self.cat.pk, "price": "50", "stock": "0", "is_active": "on",
+                "variant_label_0": label, "variant_label_1": "",
+                "opt-TOTAL_FORMS": str(len(names)), "opt-INITIAL_FORMS": "0"}
+        for i, n in enumerate(names):
+            data.update({f"opt-{i}-name": n, f"opt-{i}-stock": "1", f"opt-{i}-is_active": "on"})
+        self.client.post(reverse("stores:product_create"), data)
+        return [v.name for v in Product.objects.get(name="Tee").variants.all()]
+
+    def test_sizes_in_standard_order(self):
+        self.assertEqual(self.save_options("Size", ["XXXL", "M", "Custom fit", "xl", "L"]), ["M", "L", "xl", "XXXL", "Custom fit"])
+
+    def test_combinations(self):
+        self.assertEqual(self.save_options("Size / Colour", ["L / White", "M / White", "L / Black", "M / Black"]),
+                         ["M / Black", "M / White", "L / Black", "L / White"])
+
+    def test_free_types_keep_the_order_typed(self):
+        self.assertEqual(self.save_options("Flavour", ["Vanilla", "Chocolate"]), ["Vanilla", "Chocolate"])
+
+    def test_presets_for(self):
+        from catalog.forms import presets_for
+        self.assertEqual(presets_for("size")[0][:3], ["XS", "S", "M"])
+        self.assertEqual(len(presets_for("Size / Colour")), 2)
+        self.assertIsNone(presets_for("Flavour"))
+        self.assertIsNone(presets_for(""))

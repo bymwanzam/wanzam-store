@@ -45,7 +45,7 @@
     <div class="form-grid">{% include "partials/field.html" with field=form.variant_label span=1 %}</div>
     {{ variants.management_form }}
     {% if variants.non_form_errors %}<ul class="errorlist">{% for e in variants.non_form_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
-    <table class="table stack options-table">
+    <table class="table stack options-table" data-option-rows data-prefix="{{ variants.prefix }}">
       <thead><tr><th>Option</th><th>Price (optional)</th><th>Stock</th><th>Available</th>{% if not creating %}<th>Remove</th>{% endif %}</tr></thead>
       <tbody>
       {% for f in variants %}
@@ -59,7 +59,16 @@
       {% endfor %}
       </tbody>
     </table>
-    <p class="small muted">Need more rows? Save, and three new empty rows appear.</p>
+    {% with f=variants.empty_form %}
+    <template id="option-row-template"><tr>
+      <td data-label="Option">{{ f.id }}{{ f.name }}</td>
+      <td data-label="Price">{{ f.price }}</td>
+      <td data-label="Stock">{{ f.stock }}</td>
+      <td data-label="Available">{{ f.is_active }}</td>
+      {% if not creating %}<td data-label="Remove"></td>{% endif %}
+    </tr></template>
+    {% endwith %}
+    <button class="btn btn-ghost btn-sm" type="button" data-add-option>+ Add an option</button>
   </div>
 
   <div style="display:flex;gap:.6rem">
@@ -68,3 +77,4 @@
   </div>
 </form>
 {% endblock %}
+{% block scripts %}{% load static %}<script src="{% static 'js/option-presets.js' %}" defer></script>{% endblock %}

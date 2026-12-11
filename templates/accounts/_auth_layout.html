@@ -7,6 +7,7 @@
   {% include "partials/favicon.html" %}
   <link rel="stylesheet" href="{% static 'css/wanzam.css' %}">
   <link rel="stylesheet" href="{% static 'css/app-shell.css' %}">
+  <link rel="stylesheet" href="{% static 'css/popups.css' %}">
 </head>
 {# Sign in, sign up and password reset: brand panel + form card, same look as the admin login. #}
 <body class="app-shell auth-page">
@@ -27,7 +28,7 @@
           <li><span>{% include "partials/icon.html" with name="store" %}</span><div><strong>Sell with us</strong>Open a store and reach new customers</div></li>
         </ul>
       </div>
-      <p class="auth-foot">© {% now "Y" %} {{ SITE_NAME }}.{% if site.copyright_text %} {{ site.copyright_text }}{% endif %}{% if site.designed_by %} · Designed by {% if site.designed_by_url %}<a href="{{ site.designed_by_url }}" target="_blank" rel="noopener">{{ site.designed_by }}</a>{% else %}{{ site.designed_by }}{% endif %}{% endif %}</p>
+      <p class="auth-foot">© {% now "Y" %} {{ SITE_NAME }}.{% if site.copyright_text %} {{ site.copyright_text }}{% endif %} · <a href="{% url 'core:privacy' %}">Privacy</a>{% if site.designed_by %} · Designed by {% if site.designed_by_url %}<a href="{{ site.designed_by_url }}" target="_blank" rel="noopener">{{ site.designed_by }}</a>{% else %}{{ site.designed_by }}{% endif %}{% endif %}</p>
     </aside>
 
     <main class="auth-main" id="main">
@@ -60,5 +61,8 @@
       wrap.appendChild(button);
     });
   </script>
+  {% include "partials/idle_timeout.html" %}
+  {% include "partials/cookie_notice.html" %}
+  {% include "partials/live_chat.html" %}
 </body>
 </html>

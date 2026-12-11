@@ -8,6 +8,8 @@ app_name = "accounts"
 urlpatterns = [
     path("login/", views.SignInView.as_view(), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path("session/ping/", views.session_ping, name="session_ping"),
+    path("session/idle-logout/", views.idle_logout, name="idle_logout"),
     path("signup/", views.signup, name="signup"),
     path("profile/", views.profile, name="profile"),
 

@@ -12,6 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from catalog.forms import order_variants
 from catalog.models import Brand, Product, ProductImage
 from orders import notifications
 from orders.models import Order, OrderItem
@@ -148,6 +149,7 @@ def _product_form(request, store, product=None):
             if with_options:
                 variants.instance = saved
                 variants.save()
+            order_variants(saved)  # S, M, L... whatever order they were typed in
             for photo_id in request.POST.getlist("remove_photo"):
                 ProductImage.objects.filter(pk=photo_id, product=saved).delete()
             start = (saved.gallery.aggregate(m=Max("sort_order"))["m"] or 0) + 1

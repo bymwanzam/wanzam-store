@@ -598,3 +598,5 @@ a.vx-line-img:hover img { transform: scale(1.06); }
 .photo-grid label:has(input:checked) img { opacity: .4; outline: 2px solid #dc2626; }
 .options-table input[type="text"], .options-table input[type="number"] { width: 100%; min-width: 0; }
 .options-table td { vertical-align: top; }
+.auth-legal { margin: 12px 0 0; font-size: .8rem; color: var(--vx-muted, #6b7079); text-align: center; }
+.auth-legal a { color: var(--pink, #ec407a); font-weight: 600; }

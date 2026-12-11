@@ -9,6 +9,7 @@
   {% include "partials/favicon.html" %}
   <link rel="stylesheet" href="{% static 'css/wanzam.css' %}">
   <link rel="stylesheet" href="{% static 'css/storefront.css' %}">
+  <link rel="stylesheet" href="{% static 'css/popups.css' %}">
   {% if site.christmas %}<link rel="stylesheet" href="{% static 'css/christmas.css' %}">{% endif %}
   {% block extra_head %}{% endblock %}
 </head>
@@ -39,6 +40,8 @@
             {% for t in help_topics %}<a href="{% url 'core:help' %}#{{ t.slug }}">{{ t.title }}</a>{% endfor %}
             <a href="{% url 'orders:list' %}">Track my orders</a>
             <hr>
+            {% if live_chat %}<a class="help-chat" href="{% url 'core:contact' %}" data-open-chat><strong>Live chat</strong> <span class="help-chat-dot" aria-hidden="true"></span><small>We're online now</small></a>
+            {% elif site.live_chat_link %}<p class="help-chat-off">Live chat: {{ site.live_chat_hours }}</p>{% endif %}
             <div class="help-menu-actions">
               {% if help_whatsapp %}<a class="help-wa" href="{{ help_whatsapp }}" target="_blank" rel="noopener">{% include "partials/icon.html" with name="whatsapp" %}WhatsApp</a>{% endif %}
               {% with p=contact_phones|first %}{% if p %}<a class="help-call" href="tel:{{ p.tel }}">{% include "partials/icon.html" with name="phone" %}Call {{ p.number }}</a>{% endif %}{% endwith %}
@@ -105,6 +108,7 @@
         <li><a href="{% url 'orders:list' %}">Track my orders</a></li>
         <li><a href="{% url 'core:contact' %}">Contact us</a></li>
         <li><a href="{% url 'core:about' %}">About {{ SITE_NAME }}</a></li>
+        <li><a href="{% url 'core:privacy' %}">Privacy Policy</a></li>
       </ul>
       <ul class="footer-contact">
         {% with p=contact_phones|first %}{% if p %}<li>{% include "partials/icon.html" with name="phone" %}<a href="tel:{{ p.tel }}">{{ p.number }}</a></li>{% endif %}{% endwith %}
@@ -114,13 +118,17 @@
     </div>
     {% if site.christmas %}<p class="xmas-wish">Merry Christmas and a happy New Year from all of us at {{ SITE_NAME }}!</p>{% endif %}
     <div class="legal container">
-      <span>© {% now "Y" %} {{ SITE_NAME }}.{% if site.copyright_text %} {{ site.copyright_text }}{% endif %}</span>
+      <span>© {% now "Y" %} {{ SITE_NAME }}.{% if site.copyright_text %} {{ site.copyright_text }}{% endif %} · <a href="{% url 'core:privacy' %}">Privacy</a></span>
       {% if site.designed_by %}<span class="designed-by">Designed by {% if site.designed_by_url %}<a href="{{ site.designed_by_url }}" target="_blank" rel="noopener">{{ site.designed_by }}</a>{% else %}{{ site.designed_by }}{% endif %}</span>{% endif %}
     </div>
   </footer>
   <script src="{% static 'js/catmenu.js' %}" defer></script>
   <script src="{% static 'js/countdown.js' %}" defer></script>
   <script src="{% static 'js/phone-carousel.js' %}" defer></script>
+  {% include "partials/idle_timeout.html" %}
+  {% include "partials/cookie_notice.html" %}
+  {% include "partials/live_chat.html" %}
+  {% block welcome_popup %}{% include "partials/welcome_popup.html" %}{% endblock %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

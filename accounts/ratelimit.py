@@ -25,6 +25,7 @@ LOGIN_PER_ACCOUNT = Rule("login-account", 5, 15 * 60)
 LOGIN_PER_IP = Rule("login-ip", 30, 15 * 60)
 RESET_PER_EMAIL = Rule("reset-email", 3, 60 * 60)
 RESET_PER_IP = Rule("reset-ip", 10, 60 * 60)
+NEWSLETTER_PER_IP = Rule("newsletter-ip", 10, 60 * 60)
 
 
 def client_ip(request):

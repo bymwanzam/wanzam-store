@@ -7,6 +7,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Count, Q, Sum
 from django.http import Http404, JsonResponse
+from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -273,6 +274,29 @@ def label(request, number):
 
 
 # ---- Dispatch desk and riders ------------------------------------------------------
+
+MAX_SHEETS = 100  # per print run
+
+
+@dispatcher_required
+def dispatch_sheets(request):
+    """Full-page dispatch sheets for staff to print and send with the parcels: ?n=<tracking>&n=<tracking>..."""
+    numbers = [n.strip().upper() for n in request.GET.getlist("n") if n.strip()][:MAX_SHEETS]
+    parcels = list(
+        Parcel.objects.filter(tracking_number__in=numbers)
+        .select_related("dropoff_hub", "rider__user", "order", "store")
+        .prefetch_related("order_items")
+    )
+    if not parcels:
+        raise Http404("No parcels to print.")
+    order = {n: i for i, n in enumerate(numbers)}
+    parcels.sort(key=lambda p: order.get(p.tracking_number, 0))
+    for p in parcels:
+        manage_url = request.build_absolute_uri(reverse("parcels:manage", args=[p.tracking_number]))
+        p.sheet_qr = codes.qr_svg(manage_url)
+        p.sheet_barcode = codes.barcode_svg(p.tracking_number)
+    return render(request, "parcels/dispatch_sheets.html", {"parcels": parcels, "printed_by": request.user})
+
 
 @dispatcher_required
 def dispatch(request):

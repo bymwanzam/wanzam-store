@@ -1,3 +1,7 @@
+import datetime
+import re
+import uuid
+
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import Q
@@ -85,6 +89,20 @@ def validate_web_address(value):
         raise ValidationError("Use a full address starting with https://")
 
 
+TAWK_LINK = re.compile(r"(?:tawk\.to/chat|embed\.tawk\.to)/([0-9a-fA-F]{16,32})/([A-Za-z0-9]+)")
+
+
+def tawk_ids(value):
+    """(property id, widget id) from a tawk.to direct chat link or embed code, or None."""
+    match = TAWK_LINK.search(value or "")
+    return match.groups() if match else None
+
+
+def validate_tawk_link(value):
+    if value and not tawk_ids(value):
+        raise ValidationError("Paste the Direct Chat Link from tawk.to, e.g. https://tawk.to/chat/64f.../1h9...")
+
+
 class SiteSettings(models.Model):
     """The website's name, logo, contact details and footer, edited in the admin. There is only ever one."""
 
@@ -124,6 +142,26 @@ class SiteSettings(models.Model):
                  ("christmas", "Christmas, now"), ("off", "Off")],
         help_text="Snow and Christmas lights on the header, a festive greeting and a snowy footer.",
     )
+    dpc_registration = models.CharField(
+        "Data Protection Commission registration number", max_length=60, blank=True,
+        help_text="Your registration with Ghana's Data Protection Commission. Shown on the Privacy Policy page.",
+    )
+    live_chat_link = models.CharField(
+        "tawk.to chat link", max_length=300, blank=True, validators=[validate_tawk_link],
+        help_text="In tawk.to: Administration › Channels › Chat Widget, copy the Direct Chat Link "
+                  "(https://tawk.to/chat/...) or the whole widget code and paste it here. Leave empty to switch chat off.",
+    )
+    live_chat_days = models.CharField(
+        "chat days", max_length=10, default="mon_sat",
+        choices=[("mon_fri", "Monday to Friday"), ("mon_sat", "Monday to Saturday"), ("every_day", "Every day")],
+    )
+    live_chat_opens = models.TimeField("chat opens at", default=datetime.time(8, 0))
+    live_chat_closes = models.TimeField("chat closes at", default=datetime.time(18, 0),
+                                        help_text="Ghana time. The chat button shows only between these times.")
+    welcome_popup = models.BooleanField(
+        "welcome popup", default=True,
+        help_text="Greets first-time visitors with your promises and a newsletter sign-up. Each visitor sees it once.",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -147,6 +185,31 @@ class SiteSettings(models.Model):
             today = timezone.localdate()
             return (today.month == 12) or (today.month == 1 and today.day <= 6)
         return self.seasonal_theme == "christmas"
+
+    def clean(self):
+        if self.live_chat_closes and self.live_chat_opens and self.live_chat_closes <= self.live_chat_opens:
+            raise ValidationError({"live_chat_closes": "Must be later than the opening time."})
+
+    @property
+    def live_chat_ids(self):
+        return tawk_ids(self.live_chat_link)
+
+    def live_chat_seconds_left(self, now=None):
+        """Seconds until chat closes if it is open now (Ghana time), else 0."""
+        if not self.live_chat_ids:
+            return 0
+        now = timezone.localtime(now)
+        last_day = {"mon_fri": 4, "mon_sat": 5, "every_day": 6}.get(self.live_chat_days, 5)
+        if now.weekday() > last_day or not (self.live_chat_opens <= now.time() < self.live_chat_closes):
+            return 0
+        closes = now.replace(hour=self.live_chat_closes.hour, minute=self.live_chat_closes.minute, second=0, microsecond=0)
+        return int((closes - now).total_seconds())
+
+    @property
+    def live_chat_hours(self):
+        """e.g. "Mon–Sat, 8:00–18:00"."""
+        days = {"mon_fri": "Mon–Fri", "mon_sat": "Mon–Sat", "every_day": "Every day"}.get(self.live_chat_days, "")
+        return f"{days}, {self.live_chat_opens:%H:%M}–{self.live_chat_closes:%H:%M}"
 
     @property
     def initial(self):
@@ -250,3 +313,35 @@ class HelpTopic(models.Model):
 def _help_topic_changed(**kwargs):
     # After commit, so another server process can't re-cache the old list in between.
     transaction.on_commit(HelpTopic.clear_cache)
+
+
+class NewsletterSubscriber(models.Model):
+    """Someone who signed up for deal emails, usually from the welcome popup."""
+
+    email = models.EmailField(unique=True)
+    is_active = models.BooleanField("subscribed", default=True)
+    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False,
+                             help_text="Secret part of the unsubscribe link in each email.")
+    created_at = models.DateTimeField("signed up", auto_now_add=True)
+    unsubscribed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "newsletter subscriber"
+
+    def __str__(self):
+        return self.email
+
+    @classmethod
+    def subscribe(cls, email):
+        """Adds the address, or signs it up again if it had unsubscribed."""
+        sub, created = cls.objects.get_or_create(email=email.strip().lower())
+        if not created and not sub.is_active:
+            sub.is_active, sub.unsubscribed_at = True, None
+            sub.save(update_fields=["is_active", "unsubscribed_at"])
+        return sub
+
+    def unsubscribe(self):
+        if self.is_active:
+            self.is_active, self.unsubscribed_at = False, timezone.now()
+            self.save(update_fields=["is_active", "unsubscribed_at"])

@@ -41,6 +41,19 @@
   {% endif %}
 
   <section class="section ct-grid">
+    {% if site.live_chat_link %}
+    {% if live_chat %}
+    <a class="sx-card ct-info" href="#" data-open-chat>
+      <span class="perk-icon" style="--k:#1f9d55" aria-hidden="true">💬</span>
+      <span><span class="pc-label">Live chat · online now</span><strong>Chat with our team</strong></span>
+    </a>
+    {% else %}
+    <div class="sx-card ct-info">
+      <span class="perk-icon" style="--k:#9aa0a6" aria-hidden="true">💬</span>
+      <span><span class="pc-label">Live chat · closed now</span><strong>{{ site.live_chat_hours }}</strong></span>
+    </div>
+    {% endif %}
+    {% endif %}
     {% if site.contact_email %}
     <a class="sx-card ct-info" href="mailto:{{ site.contact_email }}">
       <span class="perk-icon" style="--k:#ec407a" aria-hidden="true">@</span>

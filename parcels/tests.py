@@ -9,6 +9,7 @@ from django.urls import reverse
 from accounts.models import User
 from catalog.models import Category, Product
 from core import sms
+from core.templatetags.shop import money
 from orders.models import Order, OrderItem
 from payments.models import Payment
 from stores.models import Store
@@ -483,3 +484,80 @@ class TrackingMapTests(ParcelTestCase):
         services.cancel(parcel, by=self.dispatcher)
         data = self.map_for(reverse("parcels:track_number", args=[parcel.tracking_number]))
         self.assertIsNone(data["current"])
+
+
+class PrintSheetTests(ParcelTestCase):
+    """Staff print A4 dispatch sheets for parcels and delivery sheets for orders; customers, riders and vendors can't."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.vendor = User.objects.create_user("v@x.com", "pw-12345!")
+        cls.store = Store.objects.create(owner=cls.vendor, name="Gadget Hub", status=Store.Status.APPROVED)
+        cls.other_store = Store.objects.create(owner=User.objects.create_user("v2@x.com", "pw-12345!"), name="Other",
+                                               status=Store.Status.APPROVED)
+
+    def setUp(self):
+        super().setUp()
+        self.order = Order.objects.create(
+            user=self.sender, full_name="Ama Mensah", email="ama@x.com", phone="0240000001", address="1 Main St",
+            city="Kumasi", region="Ashanti", subtotal=Decimal("250"), shipping=Decimal("20"), total=Decimal("270"),
+        )
+        OrderItem.objects.create(order=self.order, store=self.store, product_name="Phone",
+                                 unit_price=Decimal("100"), quantity=2, line_total=Decimal("200"))
+        OrderItem.objects.create(order=self.order, store=self.other_store, product_name="Lamp",
+                                 unit_price=Decimal("50"), quantity=1, line_total=Decimal("50"))
+        self.book()
+        self.parcel = Parcel.objects.latest("created_at")
+
+    def test_dispatcher_prints_several_parcel_sheets(self):
+        self.book(receiver_name="Yaa Asantewaa")
+        second = Parcel.objects.latest("created_at")
+        self.client.force_login(self.dispatcher)
+        url = reverse("parcels:dispatch_sheets") + f"?n={self.parcel.tracking_number}&n={second.tracking_number}"
+        page = self.client.get(url)
+        self.assertEqual(page.status_code, 200)
+        html = page.content.decode()
+        self.assertEqual(html.count('class="ps-sheet"'), 2)
+        self.assertIn("Kofi Boateng", html)
+        self.assertIn("Yaa Asantewaa", html)
+        self.assertIn(f"COLLECT {money(self.parcel.total)} AT PICKUP", html)  # cash from the sender
+        self.assertIn("<svg", html)  # barcode and QR code
+
+    def test_only_dispatch_staff_print_parcel_sheets(self):
+        url = reverse("parcels:dispatch_sheets") + f"?n={self.parcel.tracking_number}"
+        for user in (self.sender, self.rider_user, self.vendor):
+            self.client.force_login(user)
+            self.assertEqual(self.client.get(url).status_code, 403, user)
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 302)  # to sign in
+        self.client.force_login(self.dispatcher)
+        self.assertEqual(self.client.get(reverse("parcels:dispatch_sheets") + "?n=NOPE").status_code, 404)
+
+    def test_order_delivery_sheet(self):
+        self.client.force_login(self.dispatcher)
+        page = self.client.get(reverse("orders:delivery_sheets") + f"?n={self.order.number}")
+        self.assertEqual(page.status_code, 200)
+        html = page.content.decode()
+        self.assertIn("From Gadget Hub", html)
+        self.assertIn("From Other", html)
+        self.assertIn(f"COLLECT {money(self.order.total)} ON DELIVERY", html)  # cash on delivery, unpaid
+
+        self.order.mark_paid()
+        html = self.client.get(reverse("orders:delivery_sheets") + f"?n={self.order.number}").content.decode()
+        self.assertIn("PAID: NOTHING TO COLLECT", html)
+
+    def test_customers_and_vendors_cant_print_order_sheets(self):
+        url = reverse("orders:delivery_sheets") + f"?n={self.order.number}"
+        for user in (self.sender, self.vendor, self.rider_user):
+            self.client.force_login(user)
+            self.assertEqual(self.client.get(url).status_code, 403, user)
+
+    def test_print_buttons_for_staff_only(self):
+        self.client.force_login(self.dispatcher)
+        self.assertContains(self.client.get(reverse("parcels:dispatch")), "Print sheets")
+        self.assertContains(self.client.get(reverse("parcels:manage", args=[self.parcel.tracking_number])),
+                            "Print dispatch sheet")
+        self.client.force_login(self.sender)
+        self.assertNotContains(self.client.get(reverse("parcels:detail", args=[self.parcel.tracking_number])),
+                               "dispatch sheet")

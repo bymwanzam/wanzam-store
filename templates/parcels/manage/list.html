@@ -79,9 +79,17 @@
 <div class="vx-card ops-jobs">
   <div class="vx-card-head"><h2>{% if desk %}Parcels{% else %}Your jobs{% endif %}</h2><span class="vx-muted">{{ page.paginator.count }} in this view</span></div>
   {% if page.object_list %}
+  {% if desk %}
+  <form class="ops-print" id="print-sheets" method="get" action="{% url 'parcels:dispatch_sheets' %}" target="_blank" data-print-sheets>
+    <label class="ops-pick-all"><input type="checkbox" data-pick-all> Select all on this page</label>
+    <span class="vx-muted small" data-pick-count>Tick parcels to print their dispatch sheets.</span>
+    <button class="btn btn-brand btn-sm" type="submit" disabled data-pick-print>Print sheets</button>
+  </form>
+  {% endif %}
   <ul class="ops-list">
     {% for p in page %}
-    <li>
+    <li{% if desk %} class="ops-pickable"{% endif %}>
+      {% if desk %}<label class="ops-pick"><input type="checkbox" name="n" value="{{ p.tracking_number }}" form="print-sheets" aria-label="Select {{ p.tracking_number }} for printing"></label>{% endif %}
       <a class="ops-row" href="{% url 'parcels:manage' p.tracking_number %}">
         <span class="ops-id">
           <strong class="ops-no">{{ p.tracking_number }}</strong>
@@ -109,6 +117,25 @@
 {% endblock %}
 
 {% block scripts %}
+<script>
+  // Dispatch desk: tick parcels, then print their sheets in a new tab.
+  (function () {
+    var form = document.querySelector("[data-print-sheets]");
+    if (!form) return;
+    var boxes = document.querySelectorAll('input[name="n"][form="print-sheets"]'), all = form.querySelector("[data-pick-all]"),
+        count = form.querySelector("[data-pick-count]"), button = form.querySelector("[data-pick-print]");
+    function update() {
+      var n = Array.prototype.filter.call(boxes, function (b) { return b.checked; }).length;
+      button.disabled = !n;
+      button.textContent = n ? "Print " + n + " sheet" + (n > 1 ? "s" : "") : "Print sheets";
+      count.textContent = n ? n + " selected" : "Tick parcels to print their dispatch sheets.";
+      all.checked = n === boxes.length;
+      all.indeterminate = n > 0 && n < boxes.length;
+    }
+    boxes.forEach(function (b) { b.addEventListener("change", update); });
+    all.addEventListener("change", function () { boxes.forEach(function (b) { b.checked = all.checked; }); update(); });
+  })();
+</script>
 <script>
   // Live location for riders: sends the phone's position at most every 30 seconds while switched on
   // and this page is open. The switch is remembered on this phone only.

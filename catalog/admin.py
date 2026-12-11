@@ -38,11 +38,14 @@ class ProductImageInline(admin.TabularInline):
 class ProductVariantInline(admin.TabularInline):
     model = ProductVariant
     extra = 0
-    fields = ["name", "price", "stock", "is_active", "sort_order"]
+    fields = ["name", "price", "stock", "is_active"]  # the order is automatic (see order_variants)
 
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
+    class Media:
+        js = ["js/option-presets.js"]
+
     def formfield_for_dbfield(self, db_field, request, **kwargs):
         if db_field.name == "variant_label":
             from .forms import OptionTypeWidget
@@ -60,6 +63,8 @@ class ProductAdmin(admin.ModelAdmin):
 
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
+        from .forms import order_variants
+        order_variants(form.instance)
         form.instance.sync_stock()  # with options, stock is their total
     actions = ["unlist"]
 

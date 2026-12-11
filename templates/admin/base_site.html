@@ -5,7 +5,10 @@
 {% block extrastyle %}{{ block.super }}
 {% include "partials/favicon.html" %}
 <link rel="stylesheet" href="{% static 'css/admin.css' %}">
+<link rel="stylesheet" href="{% static 'css/popups.css' %}">
 {% endblock %}
+
+{% block footer %}{{ block.super }}{% include "partials/idle_timeout.html" with admin=True %}{% endblock %}
 
 {% block branding %}
 <a class="wz-brand" href="{% url 'admin:index' %}">

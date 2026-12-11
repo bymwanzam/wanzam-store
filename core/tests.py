@@ -1187,3 +1187,197 @@ class ChristmasThemeTests(TestCase):
     def test_admin_can_force_it(self):
         self.assertTrue(self.look("christmas", (2027, 3, 1)))
         self.assertFalse(self.look("off", (2026, 12, 25)))
+
+
+class IdleTimeoutTests(TestCase):
+    """Signed-in people are signed out after 10 minutes without activity; the page warns them at 8."""
+
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user("idle@x.com", "pw-12345!", first_name="Idle")
+        self.client.force_login(self.user)
+
+    def wait(self, seconds):
+        from core.middleware import LAST_ACTIVITY_KEY
+        session = self.client.session
+        session[LAST_ACTIVITY_KEY] -= seconds
+        session.save()
+
+    def test_page_carries_the_timer_settings(self):
+        page = self.client.get(reverse("accounts:profile")).content.decode()
+        self.assertIn('data-warn="480"', page)
+        self.assertIn('data-logout="600"', page)
+        self.assertIn("idle-timeout.js", page)
+
+    def test_signed_out_after_ten_minutes_idle(self):
+        self.client.get(reverse("core:home"))
+        self.wait(11 * 60)
+        response = self.client.get(reverse("accounts:profile"))
+        self.assertRedirects(response, reverse("accounts:login") + "?next=" + reverse("accounts:profile"),
+                             fetch_redirect_response=False)
+        page = self.client.get(response.url).content.decode()
+        self.assertIn("signed out after 10 minutes without activity", page)
+
+    def test_activity_keeps_the_session(self):
+        self.client.get(reverse("core:home"))
+        self.wait(9 * 60)
+        self.assertEqual(self.client.post(reverse("accounts:session_ping")).json(), {"ok": True})
+        self.wait(9 * 60)  # 18 minutes since signing in, but only 9 since the ping
+        self.assertEqual(self.client.get(reverse("accounts:profile")).status_code, 200)
+
+    def test_background_requests_dont_count_as_activity(self):
+        self.client.get(reverse("core:home"))
+        self.wait(5 * 60)
+        self.client.get(reverse("core:home"), headers={"X-Background": "1"})
+        self.wait(6 * 60)
+        self.assertEqual(self.client.get(reverse("accounts:profile")).status_code, 302)
+
+    def test_ping_after_timeout_says_signed_out(self):
+        self.client.get(reverse("core:home"))
+        self.wait(11 * 60)
+        self.assertEqual(self.client.post(reverse("accounts:session_ping")).status_code, 401)
+
+    def test_idle_logout_endpoint(self):
+        self.assertEqual(self.client.post(reverse("accounts:idle_logout")).status_code, 200)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertEqual(self.client.get(reverse("accounts:idle_logout")).status_code, 405)
+
+    def test_anonymous_pages_have_no_timer(self):
+        self.client.logout()
+        self.assertNotIn("idle-timeout.js", self.client.get(reverse("core:home")).content.decode())
+
+
+class PopupTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_cookie_notice_until_accepted(self):
+        self.assertIn('id="cookie-notice"', self.client.get(reverse("core:home")).content.decode())
+        self.client.cookies["wz_cookies_ok"] = "1"
+        self.assertNotIn('id="cookie-notice"', self.client.get(reverse("core:home")).content.decode())
+
+    def test_welcome_popup_once_and_switchable(self):
+        from core.models import SiteSettings
+        self.assertIn('id="welcome-popup"', self.client.get(reverse("core:home")).content.decode())
+        self.client.cookies["wz_welcome"] = "1"
+        self.assertNotIn('id="welcome-popup"', self.client.get(reverse("core:home")).content.decode())
+        del self.client.cookies["wz_welcome"]
+        site, _ = SiteSettings.objects.get_or_create(pk=1)
+        site.welcome_popup = False
+        site.save()
+        cache.clear()
+        self.assertNotIn('id="welcome-popup"', self.client.get(reverse("core:home")).content.decode())
+
+    def test_subscribe_and_unsubscribe(self):
+        from core.models import NewsletterSubscriber
+        url = reverse("core:newsletter_subscribe")
+        json = {"headers": {"Accept": "application/json"}}
+        bad = self.client.post(url, {"email": "ama@example.com"}, **json)
+        self.assertEqual(bad.status_code, 400)
+        self.assertIn("Tick the box", bad.json()["error"])
+        ok = self.client.post(url, {"email": " Ama@Example.com ", "consent": "1"}, **json)
+        self.assertTrue(ok.json()["ok"])
+        self.assertEqual(ok.cookies["wz_welcome"].value, "1")
+        sub = NewsletterSubscriber.objects.get()
+        self.assertEqual(sub.email, "ama@example.com")
+
+        unsub = reverse("core:newsletter_unsubscribe", args=[sub.token])
+        self.client.get(unsub)
+        sub.refresh_from_db()
+        self.assertTrue(sub.is_active)  # opening the link alone changes nothing
+        self.client.post(unsub)
+        sub.refresh_from_db()
+        self.assertFalse(sub.is_active)
+
+        self.client.post(url, {"email": "ama@example.com", "consent": "1"}, **json)
+        sub.refresh_from_db()
+        self.assertTrue(sub.is_active)
+        self.assertEqual(NewsletterSubscriber.objects.count(), 1)
+
+    def test_subscribe_without_javascript_redirects_back(self):
+        response = self.client.post(reverse("core:newsletter_subscribe"), {"email": "kofi@example.com", "consent": "1"})
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
+
+
+class PrivacyPageTests(TestCase):
+    def test_page_and_links(self):
+        page = self.client.get(reverse("core:privacy")).content.decode()
+        self.assertIn("Privacy Policy", page)
+        self.assertIn("Data Protection Act, 2012 (Act 843)", page)
+        self.assertIn("after 10 minutes without activity", page)
+        self.assertIn("Data Protection Commission", page)
+        self.assertNotIn("registered with the Data Protection Commission of Ghana under number", page)
+        home = self.client.get(reverse("core:home")).content.decode()
+        self.assertIn(reverse("core:privacy") + "#cookies", home)  # from the cookie notice
+        self.assertIn('href="' + reverse("core:privacy") + '"', home)  # footer
+
+
+    def test_dpc_registration_number_shown_when_set(self):
+        from core.models import SiteSettings
+        site, _ = SiteSettings.objects.get_or_create(pk=1)
+        site.dpc_registration = "DPC-12345"
+        site.save()
+        cache.clear()
+        self.assertContains(self.client.get(reverse("core:privacy")), "DPC-12345")
+
+
+class LiveChatTests(TestCase):
+    """The tawk.to chat shows for customers only during chat hours (Ghana time)."""
+    LINK = "https://tawk.to/chat/64f1a2b3c4d5e6f7a8b9c0d1/1h9abcdef"
+
+    def setUp(self):
+        from core.models import SiteSettings
+        self.site, _ = SiteSettings.objects.get_or_create(pk=1)
+        self.site.live_chat_link = self.LINK
+        self.site.save()
+        cache.clear()
+
+    def page_at(self, *when, path="/"):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        at = datetime(*when, tzinfo=ZoneInfo("Africa/Accra"))
+        with mock.patch("django.utils.timezone.now", return_value=at):
+            return self.client.get(path).content.decode()
+
+    def test_shown_during_hours_only(self):
+        src = "https://embed.tawk.to/64f1a2b3c4d5e6f7a8b9c0d1/1h9abcdef"
+        self.assertIn(src, self.page_at(2026, 12, 14, 10, 0))   # Monday 10:00
+        self.assertIn(src, self.page_at(2026, 12, 19, 17, 59))  # Saturday 17:59
+        self.assertNotIn(src, self.page_at(2026, 12, 14, 18, 0))  # closed at 18:00
+        self.assertNotIn(src, self.page_at(2026, 12, 14, 7, 59))
+        self.assertNotIn(src, self.page_at(2026, 12, 20, 12, 0))  # Sunday
+
+    def test_closes_on_time_while_page_is_open(self):
+        page = self.page_at(2026, 12, 14, 17, 30)
+        self.assertIn("}, 1800000);", page)  # hidden after 30 minutes
+
+    def test_contact_page_and_help_menu(self):
+        self.assertIn("Live chat · online now", self.page_at(2026, 12, 14, 10, 0, path=reverse("core:contact")))
+        closed = self.page_at(2026, 12, 20, 10, 0, path=reverse("core:contact"))
+        self.assertIn("Live chat · closed now", closed)
+        self.assertIn("Mon–Sat, 08:00–18:00", closed)
+
+    def test_not_for_staff_and_off_without_link(self):
+        staff = User.objects.create_user("staff@x.com", "pw-12345!", is_staff=True)
+        self.client.force_login(staff)
+        self.assertNotIn("embed.tawk.to", self.page_at(2026, 12, 14, 10, 0))
+        self.client.logout()
+        self.site.live_chat_link = ""
+        self.site.save()
+        cache.clear()
+        self.assertNotIn("embed.tawk.to", self.page_at(2026, 12, 14, 10, 0))
+
+    def test_signed_in_customer_name_goes_to_chat(self):
+        User.objects.create_user("ama@x.com", "pw-12345!", first_name="Ama", last_name="Mensah")
+        self.client.login(username="ama@x.com", password="pw-12345!")
+        page = self.page_at(2026, 12, 14, 10, 0)
+        self.assertIn('id="chat-name" type="application/json">"Ama Mensah"', page)
+
+    def test_link_or_embed_code_accepted(self):
+        from django.core.exceptions import ValidationError
+        from core.models import tawk_ids, validate_tawk_link
+        self.assertEqual(tawk_ids(self.LINK), ("64f1a2b3c4d5e6f7a8b9c0d1", "1h9abcdef"))
+        code = "s1.src='https://embed.tawk.to/64f1a2b3c4d5e6f7a8b9c0d1/default';"
+        self.assertEqual(tawk_ids(code), ("64f1a2b3c4d5e6f7a8b9c0d1", "default"))
+        with self.assertRaises(ValidationError):
+            validate_tawk_link("https://example.com/chat")

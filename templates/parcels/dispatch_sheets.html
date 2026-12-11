@@ -1,0 +1,123 @@
+{% extends "print/base.html" %}{% load shop %}
+{% block title %}Dispatch sheet{{ parcels|length|pluralize }}{% endblock %}
+{% block heading %}Parcel dispatch sheet{{ parcels|length|pluralize }}{% endblock %}
+{% block count %}{{ parcels|length }} parcel{{ parcels|length|pluralize }}{% endblock %}
+{% block sheets %}
+{% now "j M Y, H:i" as printed_at %}
+{% for p in parcels %}
+<article class="ps-sheet">
+  <header class="ps-head">
+    <div class="ps-brand">
+      <strong>{{ SITE_NAME }} Parcels</strong>
+      <span>Dispatch sheet</span>
+      <p>Attach to the parcel. Staff only. Do not give to the customer.</p>
+    </div>
+    <div class="ps-id">
+      <div>
+        <small>Tracking number</small>
+        <div class="ps-no">{{ p.tracking_number }}</div>
+        <div class="ps-barcode" role="img" aria-label="Barcode of {{ p.tracking_number }}">{{ p.sheet_barcode }}</div>
+      </div>
+      <div class="ps-qr" role="img" aria-label="QR code to the dispatch page">{{ p.sheet_qr }}Scan to update</div>
+    </div>
+  </header>
+
+  <dl class="ps-facts">
+    <div><dt>Service</dt><dd>{{ p.get_route_display }}</dd></div>
+    <div><dt>Booked</dt><dd>{{ p.created_at|date:"j M Y, H:i" }}</dd></div>
+    <div><dt>Status</dt><dd>{{ p.get_status_display }}</dd></div>
+    <div><dt>Rider</dt><dd>{% if p.rider %}{{ p.rider.user.get_full_name|default:p.rider.user }}{% if p.rider.vehicle %} · {{ p.rider.vehicle }}{% endif %}{% else %}Not assigned{% endif %}</dd></div>
+  </dl>
+
+  <div class="ps-parties">
+    <section class="ps-box">
+      <p class="ps-label">From (sender)</p>
+      <p class="ps-name">{{ p.sender_name }}</p>
+      <p class="ps-phone">{{ p.sender_phone }}</p>
+      {% if p.pickup_method == "dropoff" %}
+      <p>Dropped off at hub: <strong>{{ p.dropoff_hub.name|default:"—" }}</strong>{% if p.dropoff_hub %}<br>{{ p.dropoff_hub.address }}, {{ p.dropoff_hub.city }}{% endif %}</p>
+      {% else %}
+      <p>Collect from: {{ p.pickup_address }}</p>
+      {% endif %}
+      <p class="ps-city" style="font-size:17px">{{ p.pickup_city }}</p>
+      <p>{{ p.pickup_region }}</p>
+      {% if p.store %}<p>Store: <strong>{{ p.store.name }}</strong></p>{% endif %}
+    </section>
+    <section class="ps-box ps-to">
+      <p class="ps-label">Deliver to (receiver)</p>
+      <p class="ps-name">{{ p.receiver_name }}</p>
+      <p class="ps-phone">{{ p.receiver_phone }}</p>
+      <p>{{ p.delivery_address }}</p>
+      <p class="ps-city">{{ p.delivery_city }}</p>
+      <p>{{ p.delivery_region }}</p>
+    </section>
+  </div>
+
+  {% if p.cash_at_pickup and p.status == "booked" %}
+  <div class="ps-banner"><span>COLLECT {{ p.cash_at_pickup|money }} AT PICKUP</span><small>From the sender, in cash</small></div>
+  {% elif p.cash_at_delivery %}
+  <div class="ps-banner"><span>COLLECT {{ p.cash_at_delivery|money }} ON DELIVERY</span><small>{% if p.order_cash %}Includes {{ p.order_cash|money }} for order {{ p.order.number }}{% else %}From the receiver, in cash{% endif %}</small></div>
+  {% else %}
+  <div class="ps-banner ps-banner-ok"><span>NOTHING TO COLLECT</span><small>{{ p.get_payment_status_display }} · {{ p.get_payment_method_display }}</small></div>
+  {% endif %}
+
+  <section class="ps-section">
+    <h2>Parcel</h2>
+    <table class="ps-table">
+      <tr><th>What's inside</th><th>Size</th><th class="num">Weight</th><th class="num">Charged weight</th><th class="num">Declared value</th></tr>
+      <tr><td>{{ p.description }}</td><td>{{ p.get_size_display }}</td><td class="num">{{ p.weight_kg }} kg</td><td class="num">{{ p.charged_weight_kg }} kg</td><td class="num">{{ p.declared_value|money }}</td></tr>
+    </table>
+    <div class="ps-flags">
+      {% if p.fragile %}<span>FRAGILE: HANDLE WITH CARE</span>{% endif %}
+      {% if p.insured %}<span>INSURED</span>{% endif %}
+      <span>{{ p.get_pickup_method_display|upper }}</span>
+    </div>
+  </section>
+
+  {% if p.instructions %}
+  <section class="ps-section"><h2>Delivery instructions</h2><p class="ps-note">{{ p.instructions }}</p></section>
+  {% endif %}
+
+  {% if p.order %}
+  <section class="ps-section">
+    <h2>Shop order {{ p.order.number }}</h2>
+    <table class="ps-table">
+      <tr><th class="chk">✓</th><th>Item</th><th class="num">Qty</th></tr>
+      {% for item in p.order_items.all %}
+      <tr><td class="chk"><span></span></td><td>{{ item.product_name }}</td><td class="num">{{ item.quantity }}</td></tr>
+      {% empty %}
+      <tr><td class="chk"><span></span></td><td colspan="2">See order {{ p.order.number }}</td></tr>
+      {% endfor %}
+    </table>
+  </section>
+  {% endif %}
+
+  <section class="ps-section">
+    <h2>Charges</h2>
+    <table class="ps-table ps-totals" style="width:auto;margin-left:auto">
+      <tr><td>Delivery</td><td class="num">{{ p.delivery_fee|money }}</td></tr>
+      {% if p.pickup_fee %}<tr><td>Pickup</td><td class="num">{{ p.pickup_fee|money }}</td></tr>{% endif %}
+      {% if p.insurance_fee %}<tr><td>Insurance</td><td class="num">{{ p.insurance_fee|money }}</td></tr>{% endif %}
+      <tr><td>Total ({{ p.get_payment_status_display|lower }})</td><td class="num">{{ p.total|money }}</td></tr>
+    </table>
+  </section>
+
+  <div class="ps-signs">
+    <div class="ps-sign"><p class="ps-label">Checked at office</p><div class="ps-line">Name</div><div class="ps-line">Signature</div><div class="ps-line">Date / time</div></div>
+    <div class="ps-sign"><p class="ps-label">Collected by rider</p><div class="ps-line">Name</div><div class="ps-line">Signature</div><div class="ps-line">Date / time</div></div>
+    <div class="ps-sign"><p class="ps-label">Received by</p><div class="ps-line">Name</div><div class="ps-line">Signature</div><div class="ps-line">Date / time</div></div>
+  </div>
+
+  <div class="ps-spacer"></div>
+  <section class="ps-slip">
+    <div class="ps-slip-grid">
+      <div><p class="ps-label">Proof of delivery</p><strong>{{ p.tracking_number }}</strong><p style="margin:2px 0 0">To {{ p.receiver_name }}, {{ p.delivery_city }}</p></div>
+      <div><div class="ps-line">Received by</div></div>
+      <div><div class="ps-line">Signature</div></div>
+      <div><div class="ps-line">Cash collected {% if p.cash_at_delivery %}({{ p.cash_at_delivery|money }}){% endif %}</div></div>
+    </div>
+  </section>
+  <footer class="ps-foot"><span>Printed {{ printed_at }} by {{ printed_by.get_full_name|default:printed_by }}</span><span>{{ SITE_NAME }} Parcels · {{ p.tracking_number }}</span></footer>
+</article>
+{% endfor %}
+{% endblock %}

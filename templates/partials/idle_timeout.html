@@ -1,0 +1,7 @@
+{% load static %}{% if user.is_authenticated %}{# Idle warning and sign-out, see static/js/idle-timeout.js. Admin pages pass admin=True. #}
+<script id="idle-timeout" src="{% static 'js/idle-timeout.js' %}" defer
+  data-warn="{{ IDLE_WARNING_SECONDS }}" data-logout="{{ IDLE_LOGOUT_SECONDS }}" data-csrf="{{ csrf_token }}"
+  data-ping-url="{% url 'accounts:session_ping' %}" data-logout-url="{% url 'accounts:idle_logout' %}"
+  data-signout-url="{% if admin %}{% url 'admin:logout' %}{% else %}{% url 'accounts:logout' %}{% endif %}"
+  data-login-url="{% if admin %}{% url 'admin:login' %}{% else %}{% url 'accounts:login' %}{% endif %}"></script>
+{% endif %}

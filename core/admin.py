@@ -1,9 +1,10 @@
 from django.contrib import admin
+from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.utils import timezone
 from django.utils.html import format_html
 
-from .models import Banner, ContactPhone, HelpTopic, SiteSettings
+from .models import Banner, ContactPhone, HelpTopic, NewsletterSubscriber, SiteSettings
 
 
 @admin.register(Banner)
@@ -67,6 +68,11 @@ class SiteSettingsAdmin(admin.ModelAdmin):
                      "description": "Add the phone numbers at the bottom of this page."}),
         ("Footer", {"fields": ["copyright_text", ("designed_by", "designed_by_url"), "updated_at"]}),
         ("Seasonal look", {"fields": ["seasonal_theme"]}),
+        ("Popups", {"fields": ["welcome_popup"]}),
+        ("Live chat (tawk.to)", {"fields": ["live_chat_link", "live_chat_days", ("live_chat_opens", "live_chat_closes")],
+                                 "description": "Customers see the chat button only during these hours, when your chat "
+                                                "staff are on duty. Staff accounts never see it."}),
+        ("Data protection (Act 843)", {"fields": ["dpc_registration"]}),
     ]
 
     def has_add_permission(self, request):
@@ -94,3 +100,23 @@ class HelpTopicAdmin(admin.ModelAdmin):
     list_display = ["title", "sort_order", "is_active"]
     list_editable = ["sort_order", "is_active"]
     prepopulated_fields = {"slug": ["title"]}
+
+
+@admin.register(NewsletterSubscriber)
+class NewsletterSubscriberAdmin(admin.ModelAdmin):
+    list_display = ["email", "is_active", "created_at", "unsubscribed_at"]
+    list_filter = ["is_active", "created_at"]
+    search_fields = ["email"]
+    readonly_fields = ["token", "created_at", "unsubscribed_at"]
+    actions = ["export_csv"]
+
+    @admin.action(description="Download the selected subscribed emails (CSV)")
+    def export_csv(self, request, queryset):
+        import csv
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = 'attachment; filename="newsletter-subscribers.csv"'
+        writer = csv.writer(response)
+        writer.writerow(["email", "signed up"])
+        for sub in queryset.filter(is_active=True):
+            writer.writerow([sub.email, sub.created_at.date().isoformat()])
+        return response

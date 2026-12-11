@@ -53,6 +53,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "core.middleware.IdleLogoutMiddleware",  # signs out after IDLE_LOGOUT_SECONDS without activity
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
@@ -128,6 +129,9 @@ AUTH_PASSWORD_VALIDATORS = [
 LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "core:home"
 LOGOUT_REDIRECT_URL = "core:home"
+# Signed-in people are warned after IDLE_WARNING_SECONDS without activity and signed out after IDLE_LOGOUT_SECONDS.
+IDLE_WARNING_SECONDS = int(env("IDLE_WARNING_SECONDS", "480"))  # 8 minutes
+IDLE_LOGOUT_SECONDS = int(env("IDLE_LOGOUT_SECONDS", "600"))  # 10 minutes
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = env("TIME_ZONE", "Africa/Accra")

@@ -8,6 +8,7 @@
   {% include "partials/favicon.html" %}
   <link rel="stylesheet" href="{% static 'css/wanzam.css' %}">
   <link rel="stylesheet" href="{% static 'css/app-shell.css' %}">
+  <link rel="stylesheet" href="{% static 'css/popups.css' %}">
   {% block extra_head %}{% endblock %}
 </head>
 {# Shared app layout: vendor dashboard, customer account, and (without the sidebar) cart and checkout. #}
@@ -82,6 +83,9 @@
   </script>
   {% endblock %}
   <script src="{% static 'js/countdown.js' %}" defer></script>
+  {% include "partials/idle_timeout.html" %}
+  {% include "partials/cookie_notice.html" %}
+  {% include "partials/live_chat.html" %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

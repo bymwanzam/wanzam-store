@@ -1,0 +1,5 @@
+{% extends "admin/change_form.html" %}
+{% block object-tools-items %}
+  {% if original.pk %}<li><a href="{% url 'orders:delivery_sheets' %}?n={{ original.number }}" target="_blank" rel="noopener">Print delivery sheet</a></li>{% endif %}
+  {{ block.super }}
+{% endblock %}

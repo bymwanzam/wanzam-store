@@ -295,3 +295,13 @@ a.vx-kpi.is-current { border-color: var(--kpi); box-shadow: 0 0 0 3px color-mix(
 .ops-live { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .ops-live-switch { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; max-width: 60ch; }
 .ops-live-switch input { width: 20px; height: 20px; margin-top: 2px; accent-color: #7c3aed; flex: none; }
+
+/* Dispatch desk: tick parcels to print their sheets */
+.ops-print { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 8px; padding: 10px 12px;
+  border-radius: 12px; background: var(--vx-surface-2, #faf7f4); }
+.ops-print .btn { margin-left: auto; }
+.ops-pick-all { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; font-size: .88rem; cursor: pointer; }
+.ops-pickable { display: flex; align-items: center; gap: 4px; }
+.ops-pickable .ops-row { flex: 1; min-width: 0; }
+.ops-pick { display: grid; place-items: center; width: 36px; align-self: stretch; margin: 0; cursor: pointer; }
+.ops-pick input, .ops-pick-all input { width: 18px; height: 18px; accent-color: var(--pink, #ec407a); cursor: pointer; }

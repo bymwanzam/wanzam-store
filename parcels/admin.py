@@ -139,7 +139,19 @@ class ParcelAdmin(admin.ModelAdmin):
                        "insurance_fee", "total", "paid_at", "delivered_at", "created_at", "updated_at", "status",
                        "order_cash", "cash_collected", "cash_handin", "business", "invoice"]
     inlines = [EventInline]
-    actions = ["cancel_parcels"]
+    actions = ["print_sheets", "cancel_parcels"]
+
+    def has_dispatch_permission(self, request):
+        return request.user.has_perm("parcels.dispatch_parcel")
+
+    @admin.action(description="Print dispatch sheets for the selected parcels", permissions=["dispatch"])
+    def print_sheets(self, request, queryset):
+        from urllib.parse import urlencode
+
+        from django.shortcuts import redirect
+        from django.urls import reverse
+        numbers = list(queryset.values_list("tracking_number", flat=True)[:100])
+        return redirect(reverse("parcels:dispatch_sheets") + "?" + urlencode([("n", n) for n in numbers]))
     fieldsets = [
         (None, {"fields": ["tracking_number", "status", "rider", "sender", "order", "store", "order_items",
                            "business", "invoice"]}),

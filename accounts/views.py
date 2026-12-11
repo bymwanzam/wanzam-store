@@ -1,5 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth import login
+from django.http import JsonResponse
+from django.views.decorators.http import require_POST
 from django.contrib.auth.decorators import login_required
 from django.conf import settings
 from django.contrib.auth.views import LoginView, PasswordResetView
@@ -7,6 +9,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.utils.http import url_has_allowed_host_and_scheme
 
+from core.middleware import end_idle_session
 from core.models import SiteSettings
 
 from . import ratelimit as rl
@@ -65,6 +68,23 @@ def signup(request):
             return redirect(nxt)
         return redirect("core:home")
     return render(request, "accounts/signup.html", {"form": form})
+
+
+@require_POST
+def session_ping(request):
+    """The page tells us the person is still active (typing, scrolling, "Stay signed in").
+    Being a request, it refreshes the idle timer in IdleLogoutMiddleware, which also ends a session that ran out."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"ok": False}, status=401)
+    return JsonResponse({"ok": True})
+
+
+@require_POST
+def idle_logout(request):
+    """The page's idle timer ran out: sign out and leave a note for the sign-in page."""
+    if request.user.is_authenticated:
+        end_idle_session(request)
+    return JsonResponse({"ok": True})
 
 
 @login_required

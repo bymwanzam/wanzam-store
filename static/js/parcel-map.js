@@ -78,7 +78,7 @@
   if (data.live_url && window.fetch) {
     setInterval(function () {
       if (document.hidden) return;  // don't poll from a background tab
-      fetch(data.live_url, { credentials: "same-origin", headers: { Accept: "application/json" } })
+      fetch(data.live_url, { credentials: "same-origin", headers: { Accept: "application/json", "X-Background": "1" } })  // not activity: see IdleLogoutMiddleware
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) { if (d) showLive(d.live); })
         .catch(function () {});

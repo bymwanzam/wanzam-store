@@ -3,14 +3,18 @@ from decimal import Decimal, InvalidOperation
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.db.models import Prefetch
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from cart.cart import Cart
 
 from . import notifications
 from .forms import CheckoutForm
-from .models import DeliveryRate, Order
+from .models import DeliveryRate, Order, OrderItem
 from .pricing import totals
 from .services import CheckoutError, place_order
 
@@ -110,3 +114,41 @@ def order_cancel(request, number):
     else:
         messages.error(request, "This order can no longer be cancelled. Please contact us.")
     return redirect(order)
+
+
+MAX_SHEETS = 100  # per print run
+
+
+def can_print_sheets(user):
+    """Staff who handle orders or parcels. Customers and vendors never see these sheets."""
+    return user.is_authenticated and user.is_staff and (
+        user.has_perm("orders.view_order") or user.has_perm("parcels.dispatch_parcel")
+    )
+
+
+@login_required
+def delivery_sheets(request):
+    """Full-page delivery sheets for staff to print and send with the orders: ?n=<order number>&n=..."""
+    if not can_print_sheets(request.user):
+        raise PermissionDenied
+    from parcels import codes
+
+    numbers = [n.strip().upper() for n in request.GET.getlist("n") if n.strip()][:MAX_SHEETS]
+    orders = list(
+        Order.objects.filter(number__in=numbers).prefetch_related(
+            Prefetch("items", queryset=OrderItem.objects.select_related("store").order_by("store__name", "pk")),
+            "parcels",
+        )
+    )
+    if not orders:
+        raise Http404("No orders to print.")
+    position = {n: i for i, n in enumerate(numbers)}
+    orders.sort(key=lambda o: position.get(o.number, 0))
+    for o in orders:
+        admin_url = request.build_absolute_uri(reverse("admin:orders_order_change", args=[o.pk]))
+        o.sheet_qr = codes.qr_svg(admin_url)
+        o.sheet_barcode = codes.barcode_svg(o.number)
+        o.cash_to_collect = (o.total if o.payment_method == Order.PaymentMethod.COD and not o.is_paid
+                             and o.status != Order.Status.CANCELLED else 0)
+        o.item_count = sum(i.quantity for i in o.items.all())
+    return render(request, "orders/delivery_sheets.html", {"orders": orders, "printed_by": request.user})

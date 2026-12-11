@@ -1,0 +1,183 @@
+{% extends "base.html" %}{% load shop %}
+{% block title %}Privacy Policy · {{ SITE_NAME }}{% endblock %}
+{% block description %}How {{ SITE_NAME }} collects, uses and protects your personal information, and the choices you have.{% endblock %}
+{% block body_class %}privacy-page{% endblock %}
+{% block content %}
+<div class="container pv">
+  <header class="pv-head">
+    <p class="pv-eyebrow">Legal</p>
+    <h1>Privacy Policy</h1>
+    <p class="pv-lead">This policy explains what personal information {{ SITE_NAME }} collects when you shop, sell or send a parcel with us, why we need it, who we share it with and the choices you have. It is written to meet Ghana's Data Protection Act, 2012 (Act 843).</p>
+    <p class="pv-updated">Last updated {{ updated|date:"j F Y" }}</p>
+  </header>
+
+  <div class="pv-layout">
+    <nav class="pv-toc" aria-label="On this page">
+      <p>On this page</p>
+      <ol>
+        <li><a href="#who-we-are">Who we are</a></li>
+        <li><a href="#what-we-collect">What we collect</a></li>
+        <li><a href="#how-we-use-it">How we use it</a></li>
+        <li><a href="#legal-grounds">Our legal grounds</a></li>
+        <li><a href="#sharing">Who we share it with</a></li>
+        <li><a href="#storage">Where it is stored</a></li>
+        <li><a href="#cookies">Cookies</a></li>
+        <li><a href="#security">Keeping it safe</a></li>
+        <li><a href="#retention">How long we keep it</a></li>
+        <li><a href="#your-rights">Your rights</a></li>
+        <li><a href="#children">Children</a></li>
+        <li><a href="#changes">Changes to this policy</a></li>
+        <li><a href="#contact">Contact us</a></li>
+      </ol>
+    </nav>
+
+    <article class="card prose pv-body">
+      <section id="who-we-are">
+        <h2>1. Who we are</h2>
+        <p>{{ SITE_NAME }} is an online marketplace in Ghana where independent local sellers offer their products, and where you can book parcel deliveries. In this policy “we”, “us” and “our” mean {{ SITE_NAME }}{% if site.address %}, {{ site.address }}{% endif %}. We are the <strong>data controller</strong> for the personal information described here, as defined in the Data Protection Act, 2012 (Act 843){% if site.dpc_registration %}, and are registered with the Data Protection Commission of Ghana under number <strong>{{ site.dpc_registration }}</strong>{% endif %}.</p>
+        <p>We follow the principles of the Act: we collect only what we need for a clear purpose, use it only for that purpose, keep it accurate, protect it, keep it no longer than necessary, are open about what we do with it, and let you see and correct it.</p>
+        <p>Each seller on {{ SITE_NAME }} runs their own store. When you buy from a seller, they receive the details they need to prepare and deliver your order and must use them only for that.</p>
+      </section>
+
+      <section id="what-we-collect">
+        <h2>2. What we collect</h2>
+        <h3>Information you give us</h3>
+        <ul>
+          <li><strong>Your account:</strong> your name, email address, phone number and password. Your password is stored scrambled (hashed); nobody at {{ SITE_NAME }} can read it.</li>
+          <li><strong>Orders:</strong> the delivery name, phone number, address, city and region you enter at checkout, what you ordered and any coupon used.</li>
+          <li><strong>Parcels:</strong> sender and recipient names, phone numbers, addresses, the map pin you choose, and a description and declared value of the parcel.</li>
+          <li><strong>Selling with us:</strong> your store's details and the Mobile Money or bank account (number, network or bank, and account name) we pay your earnings into.</li>
+          <li><strong>Reviews and wishlists:</strong> the reviews you write (shown publicly with your first name) and the products you save.</li>
+          <li><strong>Newsletter:</strong> your email address, if you sign up for deal emails.</li>
+          <li><strong>Messages:</strong> anything you tell us when you contact our team by phone, WhatsApp{% if site.live_chat_link %}, live chat{% endif %} or email.</li>
+        </ul>
+        <h3>Information collected as you use the site</h3>
+        <ul>
+          <li><strong>Payments:</strong> online payments are handled by our payment provider, PaySwitch (theteller). You enter your card or Mobile Money details on their secure page. We never see or store your card number, card security code or Mobile Money PIN. We keep only the payment reference, amount and whether it succeeded.</li>
+          <li><strong>Rider location:</strong> while a rider is delivering a parcel, their phone can share its position so senders can follow the delivery on a map. We do not track shoppers' locations.</li>
+          <li><strong>Security records:</strong> your internet (IP) address and the times of sign-in attempts and password resets, used to block people trying to break into accounts.</li>
+          <li><strong>Cookies:</strong> small files that keep you signed in and remember your cart. See <a href="#cookies">Cookies</a> below.</li>
+        </ul>
+      </section>
+
+      <section id="how-we-use-it">
+        <h2>3. How we use it</h2>
+        <ul>
+          <li>To create and run your account, and to keep it secure.</li>
+          <li>To take payment for your orders and parcels, and to deliver them.</li>
+          <li>To send you order and delivery updates by email and text message. These are part of the service, so they continue even if you are not on our newsletter.</li>
+          <li>To pay sellers and riders what they have earned.</li>
+          <li>To answer your questions and sort out problems with orders, returns and refunds.</li>
+          <li>To send you deals and news, <strong>only if you agreed</strong>. Every newsletter has a link to unsubscribe.</li>
+          <li>To prevent fraud and abuse, keep records required by law, and improve the marketplace.</li>
+        </ul>
+        <p>We do not make decisions about you that are based only on automated processing and that significantly affect you. We will not use your information for a new purpose that does not fit the reason we collected it without telling you first and, where the law requires, asking for your consent.</p>
+      </section>
+
+      <section id="legal-grounds">
+        <h2>4. Our legal grounds</h2>
+        <p>Act 843 allows us to use personal information only on certain grounds. We rely on these:</p>
+        <ul>
+          <li><strong>A contract with you:</strong> to run your account, process your orders and parcels, take payment and deliver, and to pay sellers and riders.</li>
+          <li><strong>Your consent:</strong> for our newsletter and for a rider's phone sharing its location during deliveries. You can withdraw your consent at any time; this does not affect what we did before.</li>
+          <li><strong>Legal obligations:</strong> to keep tax and accounting records and to respond to lawful requests from the authorities.</li>
+          <li><strong>Legitimate interests:</strong> to keep the marketplace secure, prevent fraud and fix problems, in ways that respect your rights.</li>
+        </ul>
+      </section>
+
+      <section id="sharing">
+        <h2>5. Who we share it with</h2>
+        <p><strong>We do not sell your personal information.</strong> We share it only with:</p>
+        <ul>
+          <li><strong>The seller of your order,</strong> who receives your name, phone number and delivery address to send it to you.</li>
+          <li><strong>Delivery riders,</strong> who receive the pickup and delivery names, phone numbers and addresses for the job they carry.</li>
+          <li><strong>Service providers</strong> who work for us: our payment provider, our text message and email providers{% if site.live_chat_link %}, our live chat provider tawk.to (which receives your chat messages, and your name and email if you are signed in){% endif %}, and our web host. They may use your information only to provide their service to us.</li>
+          <li><strong>The authorities,</strong> when the law requires it, or when needed to protect our customers, sellers or {{ SITE_NAME }} from fraud or harm.</li>
+        </ul>
+        <p>Anyone who handles your information on our behalf must keep it confidential and secure, as Act 843 requires.</p>
+      </section>
+
+      <section id="storage">
+        <h2>6. Where it is stored</h2>
+        <p>Our website and database are run by a web hosting company whose servers may be outside Ghana. Some of our payment, text message{% if site.live_chat_link %}, live chat{% endif %} and email providers may also process information outside Ghana. When that happens, we use providers that protect information to a standard at least as high as Act 843 requires, and only for the purposes in this policy.</p>
+
+      <section id="cookies">
+        <h2>7. Cookies</h2>
+        <p>We use only the cookies the site needs to work. We do not use advertising cookies.</p>
+        <div class="pv-table-wrap">
+          <table class="pv-table">
+            <thead><tr><th scope="col">Name</th><th scope="col">What it does</th><th scope="col">Kept for</th></tr></thead>
+            <tbody>
+              <tr><td><code>sessionid</code></td><td>Keeps you signed in and remembers your cart.</td><td>Up to 2 weeks</td></tr>
+              <tr><td><code>csrftoken</code></td><td>Protects your forms and payments from forgery.</td><td>1 year</td></tr>
+              <tr><td><code>messages</code></td><td>Shows a one-time notice, such as “Added to cart”.</td><td>Until shown</td></tr>
+              <tr><td><code>wz_cookies_ok</code></td><td>Remembers that you have seen the cookie notice.</td><td>1 year</td></tr>
+              <tr><td><code>wz_welcome</code></td><td>Remembers that you have seen the welcome popup.</td><td>1 year</td></tr>
+              {% if site.live_chat_link %}<tr><td><code>twk_…</code>, <code>TawkConnectionTime</code></td><td>Set by tawk.to, our live chat provider, during chat hours ({{ site.live_chat_hours }}), so a chat continues as you move between pages. See tawk.to's own privacy policy.</td><td>Set by tawk.to</td></tr>{% endif %}
+            </tbody>
+          </table>
+        </div>
+        <p>When you are signed in, your browser also stores the time of your last activity, so that all your open tabs sign out together after {{ idle_minutes }} minutes without activity. You can delete cookies in your browser settings, but you will then be signed out and your cart will be emptied.</p>
+      </section>
+
+      <section id="security">
+        <h2>8. Keeping it safe</h2>
+        <ul>
+          <li>The site uses an encrypted connection (HTTPS).</li>
+          <li>Passwords are stored hashed, and repeated wrong sign-in attempts are blocked.</li>
+          <li>You are signed out automatically after {{ idle_minutes }} minutes without activity, with a warning first.</li>
+          <li>Only staff who need it to do their job can see your information.</li>
+        </ul>
+        <p>If your information is lost, stolen or seen by someone who should not have it, we will tell the Data Protection Commission and you as soon as reasonably possible, as Act 843 requires, and explain what happened and what you can do.</p>
+        <p>No website can be completely secure. Please choose a strong password that you do not use elsewhere, and never share your Mobile Money PIN with anyone, including people who say they work for {{ SITE_NAME }}.</p>
+      </section>
+
+      <section id="retention">
+        <h2>9. How long we keep it</h2>
+        <p>We keep personal information only for as long as we need it for the purposes in this policy or as the law requires. We keep your account details for as long as your account is open. Order, payment and payout records are kept for as long as the law requires for tax and accounting, even after an account is closed. Security records and riders' live positions are kept only for a short time. If you unsubscribe from the newsletter, we stop emailing you straight away. When we no longer need information, we delete it or remove anything that identifies you.</p>
+      </section>
+
+      <section id="your-rights">
+        <h2>10. Your rights</h2>
+        <p>Under the Data Protection Act, 2012 (Act 843) you have the right to:</p>
+        <ul>
+          <li><strong>Be told</strong> what information we hold about you, why, and who we share it with, and get a copy of it;</li>
+          <li><strong>Correct</strong> information that is wrong, out of date or incomplete. You can change most of it yourself in <a href="{% url 'accounts:profile' %}">My account</a>;</li>
+          <li><strong>Have it deleted or destroyed</strong> when we no longer have a lawful reason to keep it;</li>
+          <li><strong>Object</strong> to us using your information, including for direct marketing. You can unsubscribe from our newsletter at any time with the link in each email;</li>
+          <li><strong>Withdraw your consent</strong> where we rely on it;</li>
+          <li><strong>Not be subject to decisions made only by automated means</strong> that significantly affect you.</li>
+        </ul>
+        <p>To use any of these rights, <a href="#contact">contact us</a>. We will not charge you for a reasonable request. We may ask you to confirm who you are first, so we never give your information to someone else. We will reply as quickly as we can and within the time the Act allows.</p>
+        <div class="pv-callout">
+          <strong>Not happy with how we handled your information?</strong>
+          <p>Please tell us first so we can try to put it right. You also have the right to complain to the <strong>Data Protection Commission</strong>, the body that enforces Act 843 in Ghana: <a href="https://www.dataprotection.org.gh" target="_blank" rel="noopener">www.dataprotection.org.gh</a>.</p>
+        </div>
+      </section>
+
+      <section id="children">
+        <h2>11. Children</h2>
+        <p>{{ SITE_NAME }} is meant for adults. If you are under 18, please use the site with a parent or guardian. If you believe a child has given us personal information, contact us and we will delete it.</p>
+      </section>
+
+      <section id="changes">
+        <h2>12. Changes to this policy</h2>
+        <p>We may update this policy when our services or the law change. The date at the top shows when it last changed. If the changes are important, we will tell you on the site or by email.</p>
+      </section>
+
+      <section id="contact">
+        <h2>13. Contact us</h2>
+        <p>Questions about your privacy, or a request about your information? Contact our data protection team:</p>
+        <ul class="pv-contact">
+          {% if site.contact_email %}<li>Email: <a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a></li>{% endif %}
+          {% with p=contact_phones|first %}{% if p %}<li>Phone: <a href="tel:{{ p.tel }}">{{ p.number }}</a></li>{% endif %}{% endwith %}
+          {% if help_whatsapp %}<li>WhatsApp: <a href="{{ help_whatsapp }}" target="_blank" rel="noopener">Chat with us</a></li>{% endif %}
+          {% if site.address %}<li>Address: {{ site.address }}</li>{% endif %}
+          {% if site.dpc_registration %}<li>Data Protection Commission registration: {{ site.dpc_registration }}</li>{% endif %}
+          <li><a href="{% url 'core:contact' %}">Contact page</a></li>
+        </ul>
+      </section>
+    </article>
+  </div>
+</div>
+{% endblock %}

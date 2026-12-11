@@ -583,3 +583,15 @@ body.login .theme-toggle:hover { background: var(--wz-surface-2) !important; }
 /* Options drop-down (OptionTypeWidget): the text box shows only for "Other…". Browsers without :has() keep it shown. */
 select.vl-select:not(:has(option[value="__other__"]:checked)) + input.vl-other { display: none; }
 input.vl-other { margin-top: .5rem; }
+
+/* Ready-made option values (static/js/option-presets.js): tick-box chips under the Options drop-down. */
+.op-presets { margin: .8rem 0 .4rem; }
+.op-group { border: 0; margin: 0 0 .7rem; padding: 0; min-width: 0; }
+.op-group legend { padding: 0; margin-bottom: .45rem; font-size: .85rem; font-weight: 700; }
+.op-chip { display: inline-flex; align-items: center; gap: .35rem; margin: 0 .35rem .4rem 0; padding: .38rem .75rem;
+  border: 1.5px solid #ddd5cd; border-radius: 999px; font-size: .9rem; font-weight: 600; cursor: pointer; user-select: none; }
+.op-chip input { margin: 0; accent-color: #ec407a; }
+.op-chip:has(input:checked) { border-color: #ec407a; background: #fdeef4; color: #c2185b; }
+.op-hint { margin: .2rem 0 0; font-size: .82rem; opacity: .75; }
+tr.op-removed { opacity: .45; }
+tr.op-removed input[name$="-name"] { text-decoration: line-through; }

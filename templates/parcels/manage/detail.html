@@ -112,6 +112,8 @@
     </div>
 
     <div class="vx-card ops-actions">
+      {% if dispatcher %}<a class="btn btn-brand btn-block" href="{% url 'parcels:dispatch_sheets' %}?n={{ parcel.tracking_number }}" target="_blank" rel="noopener">Print dispatch sheet</a>
+      {% if parcel.order %}<a class="btn btn-ghost btn-block" href="{% url 'orders:delivery_sheets' %}?n={{ parcel.order.number }}" target="_blank" rel="noopener">Print order sheet ({{ parcel.order.number }})</a>{% endif %}{% endif %}
       <a class="btn btn-ghost btn-block" href="{% url 'parcels:label' parcel.tracking_number %}" target="_blank" rel="noopener">Print label</a>
       {% if dispatcher and parcel.status == "booked" or dispatcher and parcel.status == "awaiting_payment" %}
       <form method="post" onsubmit="return confirm('Cancel this parcel? The sender will be told.')">{% csrf_token %}

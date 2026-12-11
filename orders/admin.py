@@ -1,4 +1,8 @@
+from urllib.parse import urlencode
+
 from django.contrib import admin, messages
+from django.shortcuts import redirect
+from django.urls import reverse
 
 from . import notifications
 from .models import Coupon, DeliveryRate, Order, OrderItem
@@ -21,7 +25,12 @@ class OrderAdmin(admin.ModelAdmin):
                        "paid_at", "created_at", "updated_at"]
     date_hierarchy = "created_at"
     inlines = [OrderItemInline]
-    actions = ["mark_paid", "cancel_orders"]
+    actions = ["print_sheets", "mark_paid", "cancel_orders"]
+
+    @admin.action(description="Print delivery sheets for the selected orders")
+    def print_sheets(self, request, queryset):
+        numbers = list(queryset.values_list("number", flat=True)[:100])
+        return redirect(reverse("orders:delivery_sheets") + "?" + urlencode([("n", n) for n in numbers]))
 
     @admin.action(description="Mark selected orders as paid (e.g. cash received)")
     def mark_paid(self, request, queryset):

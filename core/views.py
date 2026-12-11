@@ -1,16 +1,21 @@
 import logging
+from datetime import date
 
 from django.conf import settings
+from django import forms
 from django.contrib import messages
 from django.db.models import Count, F, Q
-from django.http import HttpResponseServerError
-from django.shortcuts import redirect, render
+from django.http import HttpResponseServerError, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
+
+from accounts import ratelimit as rl
 
 from catalog.models import Category, FlashSale, Product
 
-from .models import Banner, HelpTopic, SiteSettings
+from .models import Banner, HelpTopic, NewsletterSubscriber, SiteSettings
 from stores.models import Store
 
 log = logging.getLogger(__name__)
@@ -76,6 +81,15 @@ def about(request):
     return render(request, "core/about.html")
 
 
+PRIVACY_UPDATED = date(2026, 12, 11)  # change this whenever templates/core/privacy.html changes
+
+
+def privacy(request):
+    return render(request, "core/privacy.html", {
+        "updated": PRIVACY_UPDATED, "idle_minutes": max(1, settings.IDLE_LOGOUT_SECONDS // 60),
+    })
+
+
 def contact(request):
     return render(request, "core/contact.html")
 
@@ -86,3 +100,52 @@ def sell(request):
 
 def help_center(request):
     return render(request, "core/help.html", {"topics": HelpTopic.objects.filter(is_active=True)})
+
+
+WELCOME_COOKIE = "wz_welcome"  # set once the welcome popup was closed or used, so it isn't shown again
+
+
+class NewsletterForm(forms.Form):
+    email = forms.EmailField(error_messages={"required": "Enter your email address.",
+                                             "invalid": "Enter a valid email address."})
+    consent = forms.BooleanField(error_messages={"required": "Tick the box to agree to receive our emails."})
+
+
+def _back(request):
+    back = request.META.get("HTTP_REFERER", "")
+    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        back = "/"
+    return back
+
+
+@require_POST
+def newsletter_subscribe(request):
+    """The welcome popup's sign-up. Answers in JSON for the popup, or redirects back with a message without JavaScript."""
+    wants_json = "application/json" in request.headers.get("Accept", "")
+    form = NewsletterForm(request.POST)
+    ip = rl.client_ip(request)
+    if rl.is_blocked(rl.NEWSLETTER_PER_IP, ip):
+        error, status = "Too many sign-ups from your connection. Please try again later.", 429
+    elif form.is_valid():
+        rl.hit(rl.NEWSLETTER_PER_IP, ip)
+        NewsletterSubscriber.subscribe(form.cleaned_data["email"])
+        done = "You're on the list! Watch your inbox for our best deals."
+        response = JsonResponse({"ok": True, "message": done}) if wants_json else redirect(_back(request))
+        if not wants_json:
+            messages.success(request, done)
+        response.set_cookie(WELCOME_COOKIE, "1", max_age=365 * 24 * 3600, samesite="Lax", secure=request.is_secure())
+        return response
+    else:
+        error, status = next(iter(form.errors.values()))[0], 400
+    if wants_json:
+        return JsonResponse({"ok": False, "error": error}, status=status)
+    messages.error(request, error)
+    return redirect(_back(request))
+
+
+def newsletter_unsubscribe(request, token):
+    """The link at the bottom of newsletter emails. Asks first, so link scanners in mailboxes can't unsubscribe anyone."""
+    sub = get_object_or_404(NewsletterSubscriber, token=token)
+    if request.method == "POST":
+        sub.unsubscribe()
+    return render(request, "core/newsletter_unsubscribe.html", {"sub": sub, "done": request.method == "POST"})

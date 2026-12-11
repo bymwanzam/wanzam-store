@@ -1,0 +1,27 @@
+{% if not request.COOKIES.wz_cookies_ok %}{# First visit only: showing it sets the wz_cookies_ok cookie for a year. #}
+<section class="wz-cookie" id="cookie-notice" aria-labelledby="cookie-notice-title" hidden>
+  <span class="wz-cookie-icon" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9 3 3 0 0 1-3.6-3.6A3 3 0 0 1 13.5 5 3 3 0 0 1 12 3z"/><circle cx="8.5" cy="11.5" r=".9" fill="currentColor"/><circle cx="12.5" cy="16" r=".9" fill="currentColor"/><circle cx="15.5" cy="12.5" r=".9" fill="currentColor"/><circle cx="8.5" cy="16.5" r=".6" fill="currentColor"/></svg>
+  </span>
+  <div class="wz-cookie-text">
+    <h2 id="cookie-notice-title">We use cookies</h2>
+    <p>{{ SITE_NAME }} uses cookies to keep you signed in, remember your cart and keep payments secure.
+      <a href="{% url 'core:privacy' %}#cookies">Read our Privacy Policy</a></p>
+  </div>
+  <button type="button" class="wz-pop-btn wz-pop-btn-brand" data-cookie-ok>Got it</button>
+</section>
+<script>
+  (function () {
+    var box = document.getElementById("cookie-notice");
+    if (!box) return;
+    box.hidden = false;
+    requestAnimationFrame(function () { box.classList.add("is-open"); });
+    // Seen once is enough: it won't come back on the next page or visit.
+    document.cookie = "wz_cookies_ok=1; path=/; max-age=31536000; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
+    box.querySelector("[data-cookie-ok]").addEventListener("click", function () {
+      box.classList.remove("is-open");
+      setTimeout(function () { box.remove(); }, 300);
+    });
+  })();
+</script>
+{% endif %}

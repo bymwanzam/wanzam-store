@@ -1,0 +1,86 @@
+/* Staff print sheets (parcel dispatch sheets, order delivery sheets): one A4 page each, black on white. */
+* { box-sizing: border-box; }
+body { margin: 0; padding: 88px 24px 40px; background: #e9e5e0; color: #111;
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+
+.ps-toolbar { position: fixed; inset: 0 0 auto; z-index: 5; display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 14px 24px; background: #1d1f24; color: #fff; box-shadow: 0 4px 18px rgba(0, 0, 0, .2); }
+.ps-toolbar p { margin: 0; font-size: 14px; }
+.ps-toolbar p span { opacity: .7; }
+.ps-toolbar div { display: flex; gap: 8px; }
+.ps-btn { padding: 10px 20px; border: 0; border-radius: 999px; font: 700 14px system-ui, sans-serif; cursor: pointer; text-decoration: none; }
+.ps-btn-print { background: linear-gradient(135deg, #ec407a, #ff9800); color: #fff; }
+.ps-btn-ghost { background: rgba(255, 255, 255, .12); color: #fff; }
+
+.ps-sheet { width: 210mm; min-height: 297mm; margin: 0 auto 24px; padding: 12mm 13mm 10mm; background: #fff;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, .15); display: flex; flex-direction: column; }
+
+.ps-head { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: start; padding-bottom: 10px; border-bottom: 3px solid #111; }
+.ps-brand strong { display: block; font-size: 22px; font-weight: 900; letter-spacing: -.02em; }
+.ps-brand span { display: inline-block; margin-top: 4px; padding: 2px 9px; border: 2px solid #111; border-radius: 4px;
+  font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.ps-brand p { margin: 8px 0 0; font-size: 11px; color: #444; }
+.ps-id { display: flex; gap: 12px; align-items: center; text-align: center; }
+.ps-id small { display: block; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.ps-no { font: 800 26px/1.1 ui-monospace, Consolas, monospace; letter-spacing: .1em; }
+.ps-barcode svg { display: block; margin: 4px auto 0; max-width: 72mm; height: auto; }
+.ps-qr { text-align: center; font-size: 9px; color: #444; }
+.ps-qr svg { width: 26mm; height: 26mm; display: block; }
+
+.ps-facts { display: grid; grid-template-columns: repeat(4, 1fr); margin: 10px 0; border: 1.5px solid #111; border-radius: 6px; }
+.ps-facts div { padding: 6px 9px; }
+.ps-facts div + div { border-left: 1.5px solid #111; }
+.ps-facts dt, .ps-label { font-size: 9.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #444; }
+.ps-facts dd { margin: 2px 0 0; font-weight: 700; }
+
+.ps-parties { display: grid; grid-template-columns: 1fr 1.25fr; gap: 10px; }
+.ps-box { border: 1.5px solid #111; border-radius: 6px; padding: 9px 11px; }
+.ps-box p { margin: 3px 0 0; }
+.ps-to { border-width: 3px; }
+.ps-to .ps-name { font-size: 19px; }
+.ps-name { font-size: 15px; font-weight: 800; }
+.ps-phone { font: 700 15px ui-monospace, Consolas, monospace; }
+.ps-city { margin-top: 4px; font-size: 22px; font-weight: 900; text-transform: uppercase; letter-spacing: .02em; }
+
+.ps-banner { margin: 10px 0; padding: 9px 12px; border-radius: 6px; background: #111; color: #fff; font-size: 17px; font-weight: 900;
+  display: flex; justify-content: space-between; align-items: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.ps-banner small { font-size: 11px; font-weight: 600; opacity: .85; }
+.ps-banner-ok { background: #fff; color: #111; border: 2px solid #111; }
+
+.ps-section { margin-top: 10px; }
+.ps-section h2 { margin: 0 0 5px; font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.ps-table { width: 100%; border-collapse: collapse; }
+.ps-table th, .ps-table td { padding: 5px 7px; border: 1px solid #111; text-align: left; vertical-align: top; }
+.ps-table th { background: #f1f1f1; font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.ps-table .num { text-align: right; white-space: nowrap; }
+.ps-table .chk { width: 9mm; text-align: center; }
+.ps-table .chk span { display: inline-block; width: 12px; height: 12px; border: 1.5px solid #111; }
+.ps-store td { background: #f7f7f7; font-weight: 800; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.ps-totals td { border: 0; padding: 2px 7px; }
+.ps-totals tr:last-child td { font-size: 15px; font-weight: 900; border-top: 2px solid #111; padding-top: 5px; }
+.ps-flags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ps-flags span { padding: 2px 9px; border: 2px solid #111; border-radius: 4px; font-weight: 900; font-size: 12px; letter-spacing: .06em; }
+.ps-note { padding: 7px 10px; border: 1.5px dashed #111; border-radius: 6px; }
+
+.ps-signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.ps-sign { border: 1.5px solid #111; border-radius: 6px; padding: 7px 9px 6px; }
+.ps-line { display: flex; gap: 6px; align-items: flex-end; margin-top: 11px; font-size: 10px; color: #444; }
+.ps-line::after { content: ""; flex: 1; border-bottom: 1px solid #111; }
+
+.ps-spacer { flex: 1; min-height: 8px; }
+.ps-slip { margin-top: 12px; padding-top: 10px; border-top: 2px dashed #111; position: relative; }
+.ps-slip::before { content: "✂  Cut here: proof of delivery, bring this part back to the office"; position: absolute; top: -9px; left: 0;
+  padding-right: 8px; background: #fff; font-size: 10px; font-weight: 700; }
+.ps-slip-grid { display: grid; grid-template-columns: 1.1fr 1fr 1fr 1.3fr; gap: 10px; align-items: end; }
+.ps-slip strong { font: 800 15px ui-monospace, Consolas, monospace; letter-spacing: .06em; }
+.ps-foot { margin-top: 8px; display: flex; justify-content: space-between; font-size: 9.5px; color: #555; }
+
+@media print {
+  @page { size: A4; margin: 0; }
+  body { padding: 0; background: #fff; }
+  .ps-toolbar { display: none; }
+  .ps-sheet { margin: 0; box-shadow: none; min-height: 296mm; break-after: page; page-break-after: always; }
+  .ps-sheet:last-child { break-after: auto; page-break-after: auto; }
+  .ps-table tr, .ps-box, .ps-sign { break-inside: avoid; }
+}
+@media print { .wz-pop-backdrop, .wz-cookie { display: none !important; } }

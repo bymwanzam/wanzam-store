@@ -1,0 +1,117 @@
+{% load shop %}{% if site.welcome_popup and not request.COOKIES.wz_welcome %}{# First visit only: once shown, the wz_welcome cookie keeps it away for a year. Switched off in Site settings › Popups. #}
+<div class="wz-pop-backdrop wz-welcome" id="welcome-popup" hidden>
+  <div class="wz-pop-card wz-welcome-card" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+    <button class="wz-pop-close" type="button" aria-label="Close" data-welcome-close>{% include "partials/icon.html" with name="close" %}</button>
+    <aside class="wz-welcome-side">
+      <p class="wz-welcome-eyebrow">Our promises</p>
+      <ul>
+        <li><span>{% include "partials/icon.html" with name="store" %}</span><div><strong>Trusted local sellers</strong>Shop real stores from across Ghana</div></li>
+        <li><span>{% include "partials/icon.html" with name="phone" %}</span><div><strong>Pay your way</strong>Mobile Money, card or cash on delivery</div></li>
+        <li><span>{% include "partials/icon.html" with name="truck" %}</span><div><strong>Free delivery</strong>On orders over {{ FREE_SHIPPING_OVER|money }}</div></li>
+        <li><span>{% include "partials/icon.html" with name="shield" %}</span><div><strong>Track every order</strong>Text updates from checkout to your door</div></li>
+      </ul>
+    </aside>
+    <div class="wz-welcome-main">
+      <div data-welcome-step="form">
+        <h2 id="welcome-title">Welcome to {{ SITE_NAME }}!</h2>
+        <p class="wz-welcome-lead">Get the best deals first</p>
+        <p class="wz-welcome-copy">Join our newsletter for flash sales, new stores and offers picked for you.</p>
+        <form method="post" action="{% url 'core:newsletter_subscribe' %}" data-welcome-form novalidate>{% csrf_token %}
+          <label class="sr-only" for="welcome-email">Email address</label>
+          <div class="wz-welcome-input">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>
+            <input id="welcome-email" type="email" name="email" placeholder="Enter your email address" autocomplete="email" required>
+          </div>
+          <label class="wz-welcome-consent">
+            <input type="checkbox" name="consent" value="1" required>
+            <span>I agree to receive emails from {{ SITE_NAME }}. I can unsubscribe at any time. See our <a href="{% url 'core:privacy' %}" target="_blank">Privacy Policy</a>.</span>
+          </label>
+          <p class="wz-welcome-error" role="alert" data-welcome-error hidden></p>
+          <button class="wz-pop-btn wz-pop-btn-brand wz-pop-btn-block" type="submit" data-welcome-submit disabled>Subscribe</button>
+        </form>
+        <button type="button" class="wz-welcome-skip" data-welcome-close>No thanks, just browsing</button>
+      </div>
+      <div class="wz-welcome-done" data-welcome-step="done" hidden>
+        <span class="wz-welcome-tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+        <h2 tabindex="-1">You're on the list!</h2>
+        <p class="wz-welcome-copy" data-welcome-message></p>
+        <button type="button" class="wz-pop-btn wz-pop-btn-brand wz-pop-btn-block" data-welcome-close>Start shopping</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  (function () {
+    var pop = document.getElementById("welcome-popup");
+    if (!pop || !window.fetch) return;
+    var form = pop.querySelector("[data-welcome-form]"), email = form.elements.email, consent = form.elements.consent,
+        submit = pop.querySelector("[data-welcome-submit]"), error = pop.querySelector("[data-welcome-error]"), returnFocus;
+
+    function remember() {
+      document.cookie = "wz_welcome=1; path=/; max-age=" + 365 * 24 * 3600 + "; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
+    }
+    function open() {
+      // Not over another popup (e.g. the idle warning), and not while the shopper is typing somewhere.
+      if (document.documentElement.classList.contains("wz-pop-open") || document.hidden) return setTimeout(open, 4000);
+      var active = document.activeElement;
+      if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return setTimeout(open, 4000);
+      returnFocus = active;
+      remember();  // seen once: never shown again, even if the page is left without closing it
+      pop.hidden = false;
+      document.documentElement.classList.add("wz-pop-open");
+      requestAnimationFrame(function () { pop.classList.add("is-open"); });
+      pop.querySelector(".wz-pop-close").focus();
+    }
+    function close() {
+      remember();
+      pop.classList.remove("is-open");
+      document.documentElement.classList.remove("wz-pop-open");
+      setTimeout(function () { pop.remove(); }, 250);
+      if (returnFocus && returnFocus.focus) returnFocus.focus();
+    }
+    function check() { submit.disabled = !(consent.checked && email.value.trim()); }
+
+    pop.querySelectorAll("[data-welcome-close]").forEach(function (b) { b.addEventListener("click", close); });
+    pop.addEventListener("click", function (e) { if (e.target === pop) close(); });
+    pop.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") return close();
+      if (e.key !== "Tab") return;
+      var items = Array.prototype.filter.call(pop.querySelectorAll("button, input, a[href]"), function (el) {
+        return !el.disabled && el.offsetParent !== null;
+      });
+      var first = items[0], last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
+    email.addEventListener("input", check);
+    consent.addEventListener("change", check);
+
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      error.hidden = true;
+      if (!email.checkValidity()) { error.textContent = "Enter a valid email address."; error.hidden = false; email.focus(); return; }
+      submit.disabled = true;
+      submit.textContent = "Subscribing…";
+      fetch(form.action, { method: "POST", body: new FormData(form), credentials: "same-origin",
+                           headers: { Accept: "application/json", "X-CSRFToken": form.elements.csrfmiddlewaretoken.value } })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (!data.ok) throw new Error(data.error);
+          remember();
+          pop.querySelector("[data-welcome-message]").textContent = data.message;
+          pop.querySelector('[data-welcome-step="form"]').hidden = true;
+          var done = pop.querySelector('[data-welcome-step="done"]');
+          done.hidden = false;
+          done.querySelector("h2").focus();
+        })
+        .catch(function (err) {
+          error.textContent = (err && err.message && err.message.indexOf("JSON") < 0) ? err.message : "Something went wrong. Please try again.";
+          error.hidden = false;
+          submit.textContent = "Subscribe";
+          check();
+        });
+    });
+    setTimeout(open, 5000);
+  })();
+</script>
+{% endif %}

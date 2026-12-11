@@ -1,0 +1,24 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{% block title %}{% endblock %} · {{ SITE_NAME }}</title>
+  {% include "partials/favicon.html" %}
+  <link rel="stylesheet" href="{% static 'css/print-sheet.css' %}">
+  <link rel="stylesheet" href="{% static 'css/popups.css' %}">
+</head>
+{# Staff-only print sheets. One .ps-sheet = one A4 page. #}
+<body>
+  <div class="ps-toolbar">
+    <p><strong>{% block heading %}{% endblock %}</strong> <span>· {% block count %}{% endblock %} · A4, one page each</span></p>
+    <div>
+      <button class="ps-btn ps-btn-ghost" type="button" onclick="window.close(); history.back()">Close</button>
+      <button class="ps-btn ps-btn-print" type="button" onclick="window.print()">Print</button>
+    </div>
+  </div>
+  {% block sheets %}{% endblock %}
+  {% include "partials/idle_timeout.html" %}
+</body>
+</html>

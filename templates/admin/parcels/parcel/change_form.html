@@ -1,0 +1,5 @@
+{% extends "admin/change_form.html" %}
+{% block object-tools-items %}
+  {% if original.pk and perms.parcels.dispatch_parcel %}<li><a href="{% url 'parcels:dispatch_sheets' %}?n={{ original.tracking_number }}" target="_blank" rel="noopener">Print dispatch sheet</a></li>{% endif %}
+  {{ block.super }}
+{% endblock %}

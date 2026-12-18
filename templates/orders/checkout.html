@@ -57,6 +57,7 @@
       {% if totals.coupon %}<dt>Coupon {{ totals.coupon.code }}</dt><dd class="vx-discount" data-discount>−{{ totals.discount|money }}</dd>{% endif %}
     </dl>
     {% if not region_known %}<p class="vx-muted vx-note" data-ship-hint>Choose your region to see the exact delivery fee.</p>{% endif %}
+    <p class="vx-muted vx-note">Delivery is priced by region and weight. This order weighs about {{ totals.weight_kg|kg }} kg.</p>
     <p class="vx-muted vx-note" data-ship-eta{% if not totals.region %} hidden{% endif %}></p>
     <div class="vx-total"><span>Total</span><strong data-total>{{ total|money }}</strong></div>
     <button class="btn btn-brand btn-block vx-cta" type="submit">{% include "partials/icon.html" with name="shield" %} Place order</button>
@@ -80,7 +81,10 @@
     function update() {
       var region = select.value, rate = data.rates[region] || data.default;
       var subtotal = cents(data.subtotal);
-      var ship = subtotal >= cents(rate[1]) ? 0 : cents(rate[0]);
+      // rate: [fee, free from, delivery time, kg included, per extra kg]; heavier orders pay per extra kg.
+      var extraKg = Math.max(parseFloat(data.weight) - parseFloat(rate[3]), 0);
+      var fee = cents(rate[0]) + cents(rate[4]) * Math.ceil(extraKg - 1e-9);
+      var ship = subtotal >= cents(rate[1]) ? 0 : fee;
       var discount = 0;
       if (data.coupon) discount = data.coupon.free_delivery ? ship : cents(data.coupon.items_discount);
       document.querySelector("[data-ship]").innerHTML = ship ? money(ship / 100) : '<span class="vx-free">Free</span>';

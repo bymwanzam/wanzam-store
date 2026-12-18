@@ -101,7 +101,7 @@ class ProductForm(forms.ModelForm):
         model = Product
         fields = [
             "name", "category", "short_description", "description",
-            "price", "compare_at_price", "stock", "variant_label", "image", "is_active",
+            "price", "compare_at_price", "stock", "weight_kg", "warranty", "variant_label", "image", "is_active",
         ]
         widgets = {"description": forms.Textarea(attrs={"rows": 6})}
         labels = {"image": "Main photo", "variant_label": "Options customers choose"}
@@ -113,6 +113,11 @@ class ProductForm(forms.ModelForm):
         self.fields["variant_label"].help_text = 'What customers pick, e.g. Size. Choose "Other" to type your own.'
         if self.instance.brand_id:
             self.fields["brand_name"].initial = self.instance.brand.name
+        self.fields["weight_kg"].required = False  # empty keeps the usual 0.5 kg
+
+    def clean_weight_kg(self):
+        weight = self.cleaned_data.get("weight_kg")
+        return weight if weight is not None else Product._meta.get_field("weight_kg").default
 
     def save(self, commit=True):
         self.instance.brand = Brand.for_name(self.cleaned_data.get("brand_name"))

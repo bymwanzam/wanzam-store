@@ -134,6 +134,11 @@ class Product(models.Model):
         "options", max_length=40, blank=True,
         help_text='What customers choose, e.g. "Size", "Colour" or "Size / Colour". Leave empty if there are no options.',
     )
+    weight_kg = models.DecimalField(
+        "weight (kg)", max_digits=7, decimal_places=2, default=Decimal("0.5"), validators=[MinValueValidator(Decimal("0.01"))],
+        help_text="Packed weight of one item, used to work out the delivery fee, e.g. 0.3 for a phone, 12 for a microwave.",
+    )
+    warranty = models.CharField(max_length=80, blank=True, help_text='Optional, e.g. "1 year warranty". Leave empty if none.')
     image = models.ImageField(upload_to="products/", blank=True)
     is_active = models.BooleanField("listed", default=True)
     is_featured = models.BooleanField(default=False, help_text="Shown on the home page (set by admins).")

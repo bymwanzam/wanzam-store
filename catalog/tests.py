@@ -285,7 +285,7 @@ class BrandTests(MarketplaceTestCase):
         found = self.client.get(reverse("catalog:product_list"), {"q": "nova"})
         self.assertEqual([p.pk for p in found.context["page"].object_list], [self.pa.pk])
         detail = self.client.get(self.pa.get_absolute_url())
-        self.assertContains(detail, "More from Nova")
+        self.assertContains(detail, "Similar products from Nova")
         self.assertEqual(build_menu()[0]["brands"], [{"name": "Nova", "url": self.cat.get_absolute_url() + "?brand=nova"}])
 
 
@@ -353,3 +353,50 @@ class OptionOrderTests(MarketplaceTestCase):
         self.assertEqual(len(presets_for("Size / Colour")), 2)
         self.assertIsNone(presets_for("Flavour"))
         self.assertIsNone(presets_for(""))
+
+
+class ProductPageSidebarTests(MarketplaceTestCase):
+    def test_page_shows_delivery_and_seller_panels(self):
+        from orders.models import DeliveryRate
+        DeliveryRate.objects.create(region="Upper East", fee=Decimal("45.00"), estimate="4-6 days")
+        self.pa.warranty = "1 year warranty"
+        self.pa.weight_kg = Decimal("0.8")
+        self.pa.save()
+        resp = self.client.get(self.pa.get_absolute_url())
+        self.assertContains(resp, "Delivery &amp; returns")
+        self.assertContains(resp, "1 year warranty")
+        self.assertContains(resp, "This item weighs 0.8 kg")
+        self.assertContains(resp, "Not enough orders yet to rate this seller.")
+        self.assertContains(resp, "Share this product")
+        self.assertEqual(resp.context["delivery"]["rates"]["Upper East"][:3], ["45.00", "500.00", "4-6 days"])
+
+    def test_page_says_how_many_are_in_the_cart(self):
+        self.add(self.pa, 2)
+        resp = self.client.get(self.pa.get_absolute_url())
+        self.assertEqual(resp.context["in_cart"], 2)
+        self.assertContains(resp, "2 in your cart")
+
+    def test_seller_performance_counts_only_seller_cancellations(self):
+        from orders.models import Order, OrderItem
+        from stores.performance import seller_performance
+
+        def item(status, **kw):
+            order = Order.objects.create(user=self.shopper, full_name="C", email="c@x.com", phone="024", address="x",
+                                         city="Accra", region="Greater Accra")
+            return OrderItem.objects.create(order=order, product=self.pa, store=self.store_a, product_name="Phone",
+                                            unit_price=Decimal("100"), quantity=1, line_total=Decimal("100"),
+                                            status=status, **kw)
+
+        for _ in range(8):
+            item(OrderItem.Status.DELIVERED, delivered_at=timezone.now())
+        item(OrderItem.Status.CANCELLED)  # cancelled by the customer: not held against the seller
+        pending = item(OrderItem.Status.PENDING)
+        pending.set_status(OrderItem.Status.CANCELLED)  # the seller's own cancellation
+        pending.refresh_from_db()
+        self.assertTrue(pending.seller_cancelled)
+
+        perf = seller_performance(self.store_a)
+        self.assertEqual((perf["orders"], perf["score"]), (9, 89))
+        rows = {label: grade for label, grade, _, _ in perf["rows"]}
+        self.assertEqual(rows["Delivery speed"], "Excellent")
+        self.assertEqual(rows["Cancellation rate"], "Poor")  # 1 of 9 is 11%

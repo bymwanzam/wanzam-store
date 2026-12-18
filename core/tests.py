@@ -809,7 +809,7 @@ class FlashSaleTests(MarketplaceTestCase):
         page = self.client.get(self.pb.get_absolute_url())
         self.assertContains(page, "GH₵ 35.00")
         self.assertContains(page, "only 4 left at this price")
-        self.assertContains(page, "Save 30%")  # same discount as the card, against the normal price
+        self.assertContains(page, '<span class="sx-save">-30%</span>', html=False)  # same discount as the card, against the normal price
 
         self.place(2, expected_subtotal="70.00")
         item = OrderItem.objects.get()

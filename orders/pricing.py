@@ -19,6 +19,7 @@ class Totals:
     coupon_problem: str = ""  # why the code typed can't be used (empty when it applies or none was typed)
     coupon_problem_reason: str = ""
     region: str | None = None
+    weight_kg: Decimal = Decimal("0")
 
     @property
     def total(self):
@@ -35,9 +36,10 @@ def find_coupon(code, subtotal, user=None, lock=False):
     return coupon
 
 
-def totals(subtotal, region=None, coupon_code="", user=None):
-    shipping = DeliveryRate.shipping_for(subtotal, region)
-    t = Totals(subtotal=subtotal, shipping=shipping, region=region or None,
+def totals(subtotal, region=None, coupon_code="", user=None, weight_kg=0):
+    """`weight_kg` is the whole order's weight: delivery costs more for heavier orders."""
+    shipping = DeliveryRate.shipping_for(subtotal, region, weight_kg)
+    t = Totals(subtotal=subtotal, shipping=shipping, region=region or None, weight_kg=Decimal(weight_kg or 0),
                coupon_code=Coupon.clean_code(coupon_code))
     if t.coupon_code and subtotal > 0:
         try:

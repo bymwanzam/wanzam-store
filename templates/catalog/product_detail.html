@@ -11,7 +11,7 @@
     <span aria-current="page">{{ product.name }}</span>
   </nav>
 
-  <div class="product-page">
+  <div class="product-page sx-pdp">
     <div class="sx-gallery">
       <div class="gallery-main">
         {% if product.on_sale %}<span class="tag">-{{ product.discount_percent }}%</span>{% endif %}
@@ -23,14 +23,39 @@
         {% for g in product.gallery.all %}<button type="button" aria-label="Show photo {{ forloop.counter|add:1 }}"><img src="{{ g.image.url }}" alt=""></button>{% endfor %}
       </div>
       {% endif %}
+
+      <div class="sx-share">
+        <h2>Share this product</h2>
+        <div class="sx-share-row">
+          <a href="https://www.facebook.com/sharer/sharer.php?u={{ share_url|urlencode:'' }}" target="_blank" rel="noopener" aria-label="Share on Facebook">{% include "partials/icon.html" with name="facebook" %}</a>
+          <a href="https://twitter.com/intent/tweet?url={{ share_url|urlencode:'' }}&amp;text={{ product.name|urlencode:'' }}" target="_blank" rel="noopener" aria-label="Share on X">{% include "partials/icon.html" with name="x" %}</a>
+          <a href="https://wa.me/?text={{ product.name|urlencode:'' }}%20{{ share_url|urlencode:'' }}" target="_blank" rel="noopener" aria-label="Share on WhatsApp">{% include "partials/icon.html" with name="whatsapp" %}</a>
+          <button type="button" data-copy="{{ share_url }}" aria-label="Copy link">{% include "partials/icon.html" with name="link" %}</button>
+          <span class="sx-copied small muted" role="status" hidden>Link copied</span>
+        </div>
+      </div>
+      {% if site.contact_email %}
+      <a class="sx-report" href="mailto:{{ site.contact_email }}?subject={{ 'Incorrect product information: '|add:product.name|urlencode:'' }}&amp;body={{ 'Product: '|urlencode:'' }}{{ share_url|urlencode:'' }}%0A%0AWhat%20is%20wrong%3A%20">{% include "partials/icon.html" with name="flag" %} Report incorrect product information</a>
+      {% endif %}
     </div>
 
     <div class="product-info">
       <div class="sx-card sx-buy">
-        <a href="{{ product.store.get_absolute_url }}" class="sx-store-link">{{ product.store.name }}</a>
-        <h1>{{ product.name }}</h1>
-        {% if product.brand %}<p class="sx-brand">Brand: <a href="{{ product.brand.get_absolute_url }}">{{ product.brand.name }}</a> <span aria-hidden="true">·</span> <a href="{{ product.brand.get_absolute_url }}">More from {{ product.brand.name }}</a></p>{% endif %}
-        {% if rating_count %}<p class="sx-rating">{% include "partials/stars.html" with value=rating_avg %} <a href="#reviews">{{ rating_avg|floatformat:1 }} · {{ rating_count }} review{{ rating_count|pluralize }}</a></p>{% endif %}
+        <div class="sx-title-row">
+          <div>
+            <a href="{{ product.store.get_absolute_url }}" class="sx-store-link">{{ product.store.name }}</a>
+            <h1>{{ product.name }}</h1>
+          </div>
+          <form method="post" action="{% url 'catalog:wishlist_toggle' product.pk %}">{% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            {% if product.pk in wishlist_ids %}
+            <button class="sx-wish-icon on" type="submit" aria-pressed="true" aria-label="Remove from your wishlist" title="Saved to your wishlist">{% include "partials/icon.html" with name="heart" %}</button>
+            {% else %}
+            <button class="sx-wish-icon" type="submit" aria-pressed="false" aria-label="Save to wishlist" title="Save to wishlist">{% include "partials/icon.html" with name="heart" %}</button>
+            {% endif %}
+          </form>
+        </div>
+        {% if product.brand %}<p class="sx-brand">Brand: <a href="{{ product.brand.get_absolute_url }}">{{ product.brand.name }}</a> <span aria-hidden="true">|</span> <a href="{{ product.brand.get_absolute_url }}">Similar products from {{ product.brand.name }}</a></p>{% endif %}
 
         {% with sale=product.flash_sale %}{% if sale %}
         <div class="flash-strip">
@@ -39,18 +64,21 @@
         </div>
         {% endif %}{% endwith %}
 
-        <div class="price"><span class="now" data-price>{% if product.price_from %}<small>From</small> {{ product.price_from|money }}{% else %}{{ product.current_price|money }}{% endif %}</span>{% if product.on_sale %}<span class="was">{{ product.was_price|money }}</span><span class="sx-save">Save {{ product.discount_percent }}%</span>{% endif %}</div>
+        <div class="price"><span class="now" data-price>{% if product.price_from %}<small>From</small> {{ product.price_from|money }}{% else %}{{ product.current_price|money }}{% endif %}</span>{% if product.on_sale %}<span class="was">{{ product.was_price|money }}</span><span class="sx-save">-{{ product.discount_percent }}%</span>{% endif %}</div>
         {% with sale=product.flash_sale %}{% if sale %}
         <div class="flash-progress sx-flash-progress"><span style="width:{{ sale.percent_sold }}%"></span></div>
         <p class="small muted" style="margin:.35rem 0 0">{{ sale.sold }} sold · only {{ sale.remaining }} left at this price</p>
         {% endif %}{% endwith %}
 
-        {% if product.short_description %}<p class="prose sx-lead">{{ product.short_description }}</p>{% endif %}
-
         {% if product.stock == 0 %}<p class="stock out" data-stock-line><span></span>Sold out</p>
         {% elif product.has_variants %}<p class="stock in" data-stock-line><span></span>Choose {{ product.variant_label|default:"an option"|lower }} to see what's in stock</p>
-        {% elif product.stock <= 5 %}<p class="stock low"><span></span>Only {{ product.stock }} left, order soon</p>
+        {% elif product.stock <= 5 %}<p class="stock low"><span></span>Few units left: only {{ product.stock }}</p>
         {% else %}<p class="stock in"><span></span>In stock</p>{% endif %}
+
+        {% with phone=contact_phones.0 %}{% if phone %}<p class="sx-help-line">Need advice or help placing an order? Call us on <a href="tel:{{ phone.tel }}">{{ phone.number }}</a></p>{% endif %}{% endwith %}
+        {% if rating_count %}<p class="sx-rating">{% include "partials/stars.html" with value=rating_avg %} <a href="#reviews">({{ rating_count }} verified rating{{ rating_count|pluralize }})</a></p>{% endif %}
+
+        {% if product.short_description %}<p class="prose sx-lead">{{ product.short_description }}</p>{% endif %}
 
         {% if product.in_stock %}
         <form method="post" action="{% url 'cart:add' product.pk %}" class="buy-row" data-buy>{% csrf_token %}
@@ -67,38 +95,86 @@
           </fieldset>
           {% endif %}
           <div class="qty">
-            <button type="button" aria-label="Fewer" onclick="this.nextElementSibling.stepDown()">−</button>
+            <button type="button" aria-label="Fewer" onclick="this.nextElementSibling.stepDown();this.nextElementSibling.dispatchEvent(new Event('input'))">−</button>
             <input type="number" name="quantity" value="1" min="1" max="{{ product.stock }}" aria-label="Quantity">
-            <button type="button" aria-label="More" onclick="this.previousElementSibling.stepUp()">+</button>
+            <button type="button" aria-label="More" onclick="this.previousElementSibling.stepUp();this.previousElementSibling.dispatchEvent(new Event('input'))">+</button>
           </div>
           <button class="btn btn-brand sx-add" type="submit">{% include "partials/icon.html" with name="cart" %} Add to cart</button>
           <button class="btn sx-buy-now" type="submit" name="buy_now" value="1">Buy now</button>
         </form>
+        {% if in_cart %}<p class="sx-in-cart">{% include "partials/icon.html" with name="cart" %} {{ in_cart }} in your cart · <a href="{% url 'cart:detail' %}">View cart</a></p>{% endif %}
         {% else %}
         <a class="btn btn-ghost btn-block" href="{{ product.category.get_absolute_url }}">See similar products</a>
         {% endif %}
-        <form method="post" action="{% url 'catalog:wishlist_toggle' product.pk %}" class="sx-wish-row">{% csrf_token %}
-          <input type="hidden" name="next" value="{{ request.get_full_path }}">
-          {% if product.pk in wishlist_ids %}
-          <button class="sx-wish on" type="submit" aria-pressed="true">{% include "partials/icon.html" with name="heart" %} Saved to your wishlist</button>
-          {% else %}
-          <button class="sx-wish" type="submit" aria-pressed="false">{% include "partials/icon.html" with name="heart" %} Save to wishlist</button>
-          {% endif %}
-        </form>
 
         <ul class="sx-assure">
-          <li><span class="perk-icon" style="--k:#ec407a">{% include "partials/icon.html" with name="truck" %}</span><div><strong>Delivery across Ghana</strong><span>Free over {{ FREE_SHIPPING_OVER|money }}</span></div></li>
           <li><span class="perk-icon" style="--k:#ff8a00">{% include "partials/icon.html" with name="phone" %}</span><div><strong>Pay your way</strong><span>MoMo, card or cash on delivery</span></div></li>
           <li><span class="perk-icon" style="--k:#00a9c0">{% include "partials/icon.html" with name="shield" %}</span><div><strong>Secure checkout</strong><span>Payments through PaySwitch</span></div></li>
         </ul>
       </div>
-
-      <a class="sx-card sold-by" href="{{ product.store.get_absolute_url }}">
-        <span class="avatar">{% if product.store.logo %}<img src="{{ product.store.logo.url }}" alt="">{% else %}{{ product.store.initials }}{% endif %}</span>
-        <span><span class="small muted">Sold by</span><br><strong>{{ product.store.name }}</strong>{% if product.store.city %} <span class="muted small">· {{ product.store.city }}</span>{% endif %}</span>
-        <span class="sx-visit">Visit store →</span>
-      </a>
     </div>
+
+    <aside class="sx-side">
+      <section class="sx-card sx-side-card" aria-labelledby="delivery-head">
+        <h2 id="delivery-head" class="sx-side-head">Delivery &amp; returns</h2>
+        <div class="sx-side-body">
+          <label class="sx-side-label" for="delivery-region">Choose your region</label>
+          <select id="delivery-region" class="sx-region">
+            <option value="">Select a region</option>
+            {% for r in regions %}<option value="{{ r }}"{% if r == region %} selected{% endif %}>{{ r }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="sx-side-row">
+          <span class="sx-side-icon">{% include "partials/icon.html" with name="truck" %}</span>
+          <div>
+            <strong>Home delivery</strong>
+            <p data-delivery-fee>Choose your region to see the delivery fee for this item.</p>
+            <p data-delivery-dates hidden></p>
+            <p class="sx-side-note">Priced by region and weight. This item weighs {{ product.weight_kg|kg }} kg. Your whole cart is weighed together at checkout.</p>
+          </div>
+        </div>
+        <div class="sx-side-row">
+          <span class="sx-side-icon">{% include "partials/icon.html" with name="return" %}</span>
+          <div>
+            <strong>Return policy</strong>
+            <p>Damaged, faulty or not what you ordered? Tell us and we'll sort it out with the seller. <a href="{% url 'core:help' %}#returns-and-refunds">Details</a></p>
+          </div>
+        </div>
+        {% if product.warranty %}
+        <div class="sx-side-row">
+          <span class="sx-side-icon">{% include "partials/icon.html" with name="shield" %}</span>
+          <div><strong>Warranty</strong><p>{{ product.warranty }}</p></div>
+        </div>
+        {% endif %}
+      </section>
+
+      <section class="sx-card sx-side-card" aria-labelledby="seller-head">
+        <a class="sx-side-head sx-side-link" id="seller-head" href="{{ product.store.get_absolute_url }}">Seller information {% include "partials/icon.html" with name="chevron-right" %}</a>
+        <div class="sx-side-body sx-seller">
+          <span class="avatar">{% if product.store.logo %}<img src="{{ product.store.logo.url }}" alt="">{% else %}{{ product.store.initials }}{% endif %}</span>
+          <div>
+            <a href="{{ product.store.get_absolute_url }}"><strong>{{ product.store.name }}</strong></a>
+            {% if seller.score is not None %}<p><strong>{{ seller.score }}%</strong> seller score <span class="muted">({{ seller.orders }} order{{ seller.orders|pluralize }})</span></p>
+            {% else %}<p class="muted">New seller</p>{% endif %}
+            {% if product.store.city %}<p class="muted">{{ product.store.city }}</p>{% endif %}
+          </div>
+        </div>
+        <div class="sx-side-body">
+          <h3 class="sx-perf-head">Seller performance</h3>
+          {% if seller.rows %}
+          <ul class="sx-perf">
+            {% for label, grade, tone, detail in seller.rows %}
+            <li class="{{ tone }}" title="{{ detail }}"><span class="dot" aria-hidden="true"></span>{{ label }}: <strong>{{ grade }}</strong></li>
+            {% endfor %}
+          </ul>
+          {% if seller.score is not None %}<p class="sx-side-note">Seller score is the share of orders the seller delivered rather than cancelled.</p>{% endif %}
+          {% else %}
+          <p class="sx-side-note">Not enough orders yet to rate this seller.</p>
+          {% endif %}
+          <a class="btn btn-ghost btn-sm btn-block" href="{{ product.store.get_absolute_url }}">Visit store</a>
+        </div>
+      </section>
+    </aside>
   </div>
 
   <div class="sx-detail-grid">
@@ -162,10 +238,77 @@
   </section>
   {% endif %}
 </div>
+{{ delivery|json_script:"delivery-data" }}
 {% endblock %}
 
 {% block scripts %}
 <script>
+  // Delivery & returns: this item's delivery fee and likely dates for the chosen region.
+  // Only a preview: checkout prices the whole cart by weight and region.
+  (function () {
+    var select = document.getElementById("delivery-region");
+    var dataEl = document.getElementById("delivery-data");
+    if (!select || !dataEl) return;
+    var data = JSON.parse(dataEl.textContent);
+    var feeLine = document.querySelector("[data-delivery-fee]");
+    var dateLine = document.querySelector("[data-delivery-dates]");
+    var qty = document.querySelector('[data-buy] input[name="quantity"]');
+    var KEY = "wz-delivery-region";
+    if (!select.value) {
+      try { var saved = localStorage.getItem(KEY); if (saved && data.rates[saved]) select.value = saved; } catch (e) {}
+    }
+    function money(n) { return data.symbol + " " + n.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function day(offset) {
+      var d = new Date(); d.setDate(d.getDate() + offset);
+      return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "long" });
+    }
+    function update() {
+      var region = select.value;
+      if (!region) {
+        feeLine.textContent = "Choose your region to see the delivery fee for this item.";
+        dateLine.hidden = true;
+        return;
+      }
+      // rate: [fee, free from, delivery time, kg included, per extra kg]
+      var rate = data.rates[region] || data["default"];
+      var n = Math.max(parseInt(qty && qty.value, 10) || 1, 1);
+      var weight = parseFloat(data.weight) * n;
+      var extraKg = Math.max(weight - parseFloat(rate[3]), 0);
+      var fee = parseFloat(rate[0]) + parseFloat(rate[4]) * Math.ceil(extraKg - 1e-9);
+      var free = parseFloat(data.price) * n >= parseFloat(rate[1]);
+      feeLine.innerHTML = "";
+      var strong = document.createElement("strong");
+      strong.textContent = free ? "Free delivery" : "Delivery fee " + money(fee);
+      feeLine.appendChild(strong);
+      feeLine.appendChild(document.createTextNode(" to " + region + (n > 1 ? " for " + n + " of these" : "")));
+      var m = (rate[2] || "").match(/(\d+)(?:\s*(?:-|–|to)\s*(\d+))?/);
+      if (m) {
+        var lo = parseInt(m[1], 10), hi = parseInt(m[2] || m[1], 10);
+        dateLine.textContent = lo === hi ? "Usually arrives by " + day(lo) + " if you order today."
+          : "Usually arrives between " + day(lo) + " and " + day(hi) + " if you order today.";
+        dateLine.hidden = false;
+      } else {
+        dateLine.hidden = true;
+      }
+    }
+    select.addEventListener("change", function () {
+      try { localStorage.setItem(KEY, select.value); } catch (e) {}
+      update();
+    });
+    if (qty) qty.addEventListener("input", update);
+    update();
+  })();
+
+  // Share: copy the product link.
+  document.querySelectorAll("[data-copy]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var note = button.parentNode.querySelector(".sx-copied");
+      function done() { if (note) { note.hidden = false; setTimeout(function () { note.hidden = true; }, 2000); } }
+      if (navigator.clipboard) navigator.clipboard.writeText(button.dataset.copy).then(done);
+      else window.prompt("Copy this link:", button.dataset.copy);
+    });
+  });
+
   // Options: show the chosen option's price and stock, and limit the quantity to it.
   (function () {
     var form = document.querySelector("[data-buy]");

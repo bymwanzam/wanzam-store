@@ -13,6 +13,8 @@
       {% include "partials/field.html" with field=form.price %}
       {% include "partials/field.html" with field=form.compare_at_price %}
       {% include "partials/field.html" with field=form.stock %}
+      {% include "partials/field.html" with field=form.weight_kg %}
+      {% include "partials/field.html" with field=form.warranty %}
       <datalist id="brand-list">{% for b in brands %}<option value="{{ b }}">{% endfor %}</datalist>
       {% include "partials/field.html" with field=form.short_description span=1 %}
       {% include "partials/field.html" with field=form.description span=1 %}

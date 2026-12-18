@@ -17,6 +17,15 @@ def money(value):
 
 
 @register.filter
+def kg(value):
+    """A weight without trailing zeros: 0.80 -> 0.8, 10.00 -> 10."""
+    try:
+        return format(Decimal(value).normalize(), "f")
+    except (TypeError, ValueError, ArithmeticError):
+        return value
+
+
+@register.filter
 def stars(value):
     """Average rating -> list of 'full' / 'half' / 'empty' for five star icons."""
     try:

@@ -1,4 +1,6 @@
+import math
 import secrets
+from collections import namedtuple
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
@@ -167,6 +169,9 @@ class OrderItem(models.Model):
     delivered_at = models.DateTimeField(null=True, blank=True)
     payout = models.ForeignKey("stores.Payout", null=True, blank=True, on_delete=models.PROTECT,
                                related_name="items", help_text="The payout that paid the vendor for this item.")
+    seller_cancelled = models.BooleanField(
+        default=False, help_text="The seller cancelled it (counts towards their cancellation rate on product pages).",
+    )
 
     def __str__(self):
         return f"{self.quantity} × {self.product_name}"
@@ -210,6 +215,9 @@ class OrderItem(models.Model):
             self.release_flash_units()
         self.status = new_status
         fields = ["status"]
+        if new_status == self.Status.CANCELLED:
+            self.seller_cancelled = True
+            fields.append("seller_cancelled")
         if new_status == self.Status.DELIVERED:
             self.delivered_at = timezone.now()
             fields.append("delivered_at")
@@ -219,11 +227,32 @@ class OrderItem(models.Model):
 
 # ---- Delivery fees by region ---------------------------------------------------------
 
+class Rate(namedtuple("Rate", "fee free_over estimate included_kg per_extra_kg")):
+    """One region's prices. The fee covers `included_kg`; each kg (or part of one) above that adds `per_extra_kg`."""
+
+    def fee_for(self, weight_kg):
+        extra = max(Decimal(weight_kg or 0) - self.included_kg, Decimal(0))
+        return money(self.fee + self.per_extra_kg * math.ceil(extra))
+
+    def as_list(self):
+        """For page scripts: [fee, free from, delivery time, kg included, per extra kg]."""
+        return [str(self.fee), str(self.free_over), self.estimate, str(self.included_kg), str(self.per_extra_kg)]
+
+
 class DeliveryRate(models.Model):
-    """Delivery fee for one region. Regions without a rate use SHIPPING_FLAT_FEE / FREE_SHIPPING_OVER."""
+    """Delivery prices for one region, by weight. Regions without a row use the SHIPPING_* settings."""
 
     region = models.CharField(max_length=80, unique=True, choices=REGION_CHOICES)
-    fee = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0"))])
+    fee = models.DecimalField("base fee", max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0"))],
+                              help_text="Charged for an order up to the included weight.")
+    included_kg = models.DecimalField(
+        "kg included", max_digits=6, decimal_places=2, default=Decimal("2"), validators=[MinValueValidator(Decimal("0"))],
+        help_text="How much an order may weigh for the base fee.",
+    )
+    per_extra_kg = models.DecimalField(
+        "per extra kg", max_digits=8, decimal_places=2, default=Decimal("5"), validators=[MinValueValidator(Decimal("0"))],
+        help_text="Added for each kg (or part of a kg) above the included weight.",
+    )
     free_over = models.DecimalField(
         "free delivery from", max_digits=12, decimal_places=2, null=True, blank=True,
         validators=[MinValueValidator(Decimal("0"))],
@@ -246,27 +275,38 @@ class DeliveryRate(models.Model):
         return Decimal(settings.FREE_SHIPPING_OVER)
 
     @classmethod
-    def table(cls):
-        """{region: (fee, free_over, estimate)} for every region, including those using the defaults."""
-        rates = {r.region: r for r in cls.objects.all()}
-        out = {}
-        for region, _ in REGION_CHOICES:
-            r = rates.get(region)
-            if r:
-                out[region] = (r.fee, r.free_over if r.free_over is not None else cls.default_free_over(), r.estimate)
-            else:
-                out[region] = (cls.default_fee(), cls.default_free_over(), "")
-        return out
+    def default_rate(cls):
+        return Rate(cls.default_fee(), cls.default_free_over(), "",
+                    Decimal(settings.SHIPPING_INCLUDED_KG), Decimal(settings.SHIPPING_PER_EXTRA_KG))
+
+    def as_rate(self):
+        free_over = self.free_over if self.free_over is not None else self.default_free_over()
+        return Rate(self.fee, free_over, self.estimate, self.included_kg, self.per_extra_kg)
 
     @classmethod
-    def shipping_for(cls, subtotal, region=None):
-        """Delivery fee for an order of `subtotal` to `region` (unknown region: the default fee)."""
+    def rate_for(cls, region=None):
+        row = cls.objects.filter(region=region).first() if region else None
+        return row.as_rate() if row else cls.default_rate()
+
+    @classmethod
+    def table(cls):
+        """{region: Rate} for every region, including those using the defaults."""
+        rows = {r.region: r for r in cls.objects.all()}
+        default = cls.default_rate()
+        return {region: rows[region].as_rate() if region in rows else default for region, _ in REGION_CHOICES}
+
+    @classmethod
+    def script_rates(cls):
+        """Every region's prices for the page scripts that show the fee as the region changes."""
+        return {"rates": {r: rate.as_list() for r, rate in cls.table().items()}, "default": cls.default_rate().as_list()}
+
+    @classmethod
+    def shipping_for(cls, subtotal, region=None, weight_kg=0):
+        """Delivery fee for an order of `subtotal` weighing `weight_kg` to `region` (unknown region: the defaults)."""
         if subtotal <= 0:
             return Decimal("0.00")
-        rate = cls.objects.filter(region=region).first() if region else None
-        fee = rate.fee if rate else cls.default_fee()
-        free_over = rate.free_over if rate and rate.free_over is not None else cls.default_free_over()
-        return Decimal("0.00") if subtotal >= free_over else money(fee)
+        rate = cls.rate_for(region)
+        return Decimal("0.00") if subtotal >= rate.free_over else rate.fee_for(weight_kg)
 
 
 # ---- Coupons -----------------------------------------------------------------------

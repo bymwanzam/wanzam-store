@@ -62,8 +62,42 @@ class DeliveryRateTests(MarketplaceTestCase):
         self.add(self.pa)
         resp = self.client.get(reverse("orders:checkout"))
         rates = resp.context["pricing"]["rates"]
-        self.assertEqual(rates["Volta"], ["30.00", "500.00", "2-4 days"])
+        self.assertEqual(rates["Volta"], ["30.00", "500.00", "2-4 days", "2.00", "5.00"])
         self.assertEqual(rates["Ashanti"][0], "20.00")
+        self.assertEqual(resp.context["pricing"]["weight"], "0.50")
+
+
+class WeightDeliveryTests(MarketplaceTestCase):
+    """Delivery is priced by region and by the order's weight, not one flat fee."""
+
+    def test_fee_rises_per_extra_kg(self):
+        DeliveryRate.objects.create(region="Northern", fee=Decimal("40.00"), included_kg=Decimal("2"),
+                                    per_extra_kg=Decimal("6.00"), free_over=Decimal("100000"))
+        fee = lambda kg: DeliveryRate.shipping_for(Decimal("100"), "Northern", Decimal(kg))
+        self.assertEqual(fee("0.5"), Decimal("40.00"))
+        self.assertEqual(fee("2"), Decimal("40.00"))
+        self.assertEqual(fee("2.1"), Decimal("46.00"))  # part of a kg counts as a whole one
+        self.assertEqual(fee("10"), Decimal("88.00"))
+
+    def test_regions_without_a_row_use_the_default_weight_pricing(self):
+        # Defaults: 20.00 up to 2 kg, then 5.00 per extra kg; free from 500.
+        self.assertEqual(DeliveryRate.shipping_for(Decimal("100"), "Volta", Decimal("5")), Decimal("35.00"))
+
+    def test_checkout_charges_for_the_cart_weight(self):
+        self.pa.weight_kg = Decimal("3.5")
+        self.pa.save()
+        self.client.force_login(self.shopper)
+        self.add(self.pa, 2)  # 7 kg: 5 kg over the included 2
+        self.checkout()
+        self.assertEqual(Order.objects.get().shipping, Decimal("45.00"))
+
+    def test_heavier_items_cost_more_to_the_same_region(self):
+        self.pb.weight_kg = Decimal("12")
+        self.pb.save()
+        self.client.force_login(self.shopper)
+        self.add(self.pb)
+        self.checkout()
+        self.assertEqual(Order.objects.get().shipping, Decimal("70.00"))  # 20 + 10 extra kg x 5
 
 
 class CouponTests(MarketplaceTestCase):

@@ -74,15 +74,15 @@ def checkout(request):
         return redirect(order)
 
     region = form["region"].value() or None
-    t = totals(subtotal, region, cart.coupon_code, user)
-    rates = {r: [str(fee), str(free_over), estimate] for r, (fee, free_over, estimate) in DeliveryRate.table().items()}
+    weight = Cart.weight_of(lines)
+    t = totals(subtotal, region, cart.coupon_code, user, weight)
     return render(request, "orders/checkout.html", {
         "form": form, "lines": lines, "subtotal": subtotal, "shipping": t.shipping, "total": t.total, "totals": t,
         "region_known": bool(region),
         # For the script that updates the delivery fee and total when the region changes.
         "pricing": {
-            "subtotal": str(subtotal), "rates": rates, "symbol": settings.CURRENCY_SYMBOL,
-            "default": [str(DeliveryRate.default_fee()), str(DeliveryRate.default_free_over())],
+            "subtotal": str(subtotal), "weight": str(weight), "symbol": settings.CURRENCY_SYMBOL,
+            **DeliveryRate.script_rates(),
             "coupon": None if not t.coupon else {
                 "free_delivery": t.coupon.kind == t.coupon.Kind.FREE_DELIVERY,
                 "items_discount": str(t.coupon.discount_for(subtotal, 0)),

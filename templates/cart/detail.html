@@ -53,7 +53,7 @@
       <dt>Delivery{% if region %} to {{ region }}{% endif %}</dt><dd>{% if shipping %}{{ shipping|money }}{% else %}<span class="vx-free">Free</span>{% endif %}</dd>
       {% if totals.discount %}<dt>Coupon {{ totals.coupon.code }}</dt><dd class="vx-discount">−{{ totals.discount|money }}</dd>{% endif %}
     </dl>
-    <p class="vx-muted vx-note">{% if region %}Delivery fees depend on the region. Choose yours at checkout.{% else %}Estimated. The delivery fee depends on your region, chosen at checkout.{% endif %}</p>
+    <p class="vx-muted vx-note">Estimated. The delivery fee depends on your region, chosen at checkout, and on your order's weight (about {{ totals.weight_kg|kg }} kg).</p>
     {% if totals.coupon_code %}
     <div class="vx-coupon-applied{% if totals.coupon_problem %} vx-coupon-problem{% endif %}">
       {% include "partials/icon.html" with name="tag" %}

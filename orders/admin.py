@@ -53,13 +53,14 @@ class OrderAdmin(admin.ModelAdmin):
 
 @admin.register(DeliveryRate)
 class DeliveryRateAdmin(admin.ModelAdmin):
-    list_display = ["region", "fee", "free_over", "estimate"]
-    list_editable = ["fee", "free_over", "estimate"]
+    list_display = ["region", "fee", "included_kg", "per_extra_kg", "free_over", "estimate"]
+    list_editable = ["fee", "included_kg", "per_extra_kg", "free_over", "estimate"]
 
     def changelist_view(self, request, extra_context=None):
+        d = DeliveryRate.default_rate()
         extra_context = {**(extra_context or {}), "title": (
-            f"Delivery fees by region (regions not listed: {DeliveryRate.default_fee()}, "
-            f"free from {DeliveryRate.default_free_over()})"
+            f"Delivery fees by region and weight (regions not listed: {d.fee} up to {d.included_kg:g} kg, "
+            f"then {d.per_extra_kg} per extra kg; free from {d.free_over})"
         )}
         return super().changelist_view(request, extra_context)
 

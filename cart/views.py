@@ -41,9 +41,9 @@ def cart_detail(request):
         messages.warning(request, note)
     subtotal = Cart.subtotal_of(lines)
     region = _likely_region(request)
-    t = totals(subtotal, region, cart.coupon_code, request.user if request.user.is_authenticated else None)
-    rate = DeliveryRate.objects.filter(region=region).first() if region else None
-    free_over = rate.free_over if rate and rate.free_over is not None else DeliveryRate.default_free_over()
+    t = totals(subtotal, region, cart.coupon_code, request.user if request.user.is_authenticated else None,
+               Cart.weight_of(lines))
+    free_over = DeliveryRate.rate_for(region).free_over
     return render(request, "cart/detail.html", {
         "lines": lines, "subtotal": subtotal, "shipping": t.shipping, "total": t.total, "totals": t,
         "region": region, "free_over": free_over,
@@ -115,7 +115,8 @@ def coupon_apply(request):
         messages.error(request, "Enter a coupon code.")
         return redirect("cart:detail")
     user = request.user if request.user.is_authenticated else None
-    t = totals(Cart.subtotal_of(cart.lines()), _likely_region(request), code, user)
+    lines = cart.lines()
+    t = totals(Cart.subtotal_of(lines), _likely_region(request), code, user, Cart.weight_of(lines))
     if t.coupon_problem and t.coupon_problem_reason != CouponError.MIN_SPEND:
         messages.error(request, t.coupon_problem)
         return redirect("cart:detail")

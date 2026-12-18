@@ -142,10 +142,16 @@ Admin > Orders > Coupons. Customers type the code in the cart.
 
 ## Delivery fees by region
 
-Admin > Orders > Delivery rates: one row per region with the fee, an optional "free delivery from" amount
-and the usual delivery time (shown at checkout). Regions without a row use `SHIPPING_FLAT_FEE` and
-`FREE_SHIPPING_OVER`. The region is required at checkout and the fee and total update as soon as it is chosen.
-The cart shows the fee for the customer's last delivery region (or the default) as an estimate.
+Delivery is priced by region **and weight**. Every product has a weight (kg, set by the seller; 0.5 kg if left
+empty) and the whole cart is weighed together.
+
+Admin > Orders > Delivery rates: one row per region with a base fee, the kg included in it, a charge per extra
+kg (each part of a kg counts as a whole one), an optional "free delivery from" amount and the usual delivery
+time. Example: base 40, 2 kg included, 6 per extra kg: a 0.5 kg phone costs 40, a 9.5 kg microwave 40 + 8 x 6 = 88.
+Regions without a row use `SHIPPING_FLAT_FEE` up to `SHIPPING_INCLUDED_KG`, then `SHIPPING_PER_EXTRA_KG`,
+and `FREE_SHIPPING_OVER`. The region is required at checkout and the fee and total update as soon as it is chosen.
+The cart shows the fee for the customer's last delivery region (or the default) as an estimate. The product page
+shows the fee and likely delivery dates for one item (or the quantity chosen) once a region is picked.
 
 ## Wishlist
 

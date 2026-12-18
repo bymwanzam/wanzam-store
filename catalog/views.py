@@ -1,5 +1,6 @@
 from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
@@ -109,13 +110,28 @@ def product_detail(request, slug):
         Product.objects.visible().filter(category=product.category).exclude(pk=product.pk)
         .select_related("store").prefetch_related("variants")[:4]
     )
-    user_review = None
+    from cart.cart import Cart
+    from orders.models import REGION_CHOICES, DeliveryRate
+    from stores.performance import seller_performance
+
+    user_review, region = None, ""
     if request.user.is_authenticated:
         user_review = reviews.filter(user=request.user).first()
+        last = request.user.orders.exclude(region="").first()
+        region = last.region if last else ""
     return render(request, "catalog/product_detail.html", {
         "product": product, "reviews": reviews[:20], "rating_avg": stats["avg"], "rating_count": stats["n"],
         "rating_bars": _rating_bars(reviews, stats["n"]),
         "related": related, "review_form": ReviewForm(instance=user_review), "user_review": user_review,
+        "in_cart": Cart(request).quantity_of_product(product),
+        "seller": seller_performance(product.store),
+        "regions": [r for r, _ in REGION_CHOICES], "region": region,
+        # For the script that shows this item's delivery fee and dates for the chosen region.
+        "delivery": {
+            **DeliveryRate.script_rates(), "weight": str(product.weight_kg), "price": str(product.current_price),
+            "symbol": settings.CURRENCY_SYMBOL,
+        },
+        "share_url": request.build_absolute_uri(product.get_absolute_url()),
     })
 
 

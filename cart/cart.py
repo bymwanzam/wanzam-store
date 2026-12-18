@@ -74,6 +74,10 @@ class CartLine:
     def total(self):
         return self.unit_price * self.quantity
 
+    @property
+    def weight_kg(self):
+        return self.product.weight_kg * self.quantity
+
 
 class Cart:
     def __init__(self, request):
@@ -183,10 +187,12 @@ class Cart:
         return sum((line.total for line in lines), Decimal("0.00"))
 
     @staticmethod
-    def shipping_for(subtotal, region=None):
-        from orders.models import DeliveryRate  # orders imports the cart, so import late
+    def weight_of(lines):
+        return sum((line.weight_kg for line in lines), Decimal("0"))
 
-        return DeliveryRate.shipping_for(subtotal, region)
+    def quantity_of_product(self, product):
+        """Units of `product` in the cart, all its options together."""
+        return sum(qty for key, qty in self.data.items() if parse_key(key)[0] == product.pk)
 
     def __len__(self):
         return len(self.data)

@@ -11,7 +11,7 @@ All code and design in this repository are original.
 - Product pages with reviews and star ratings
 - Session cart, checkout with delivery details (Ghana regions)
 - Coupon codes, delivery fees by region, and a wishlist (heart on every product)
-- Pay by **cash on delivery** or online through **PaySwitch** (MTN MoMo, Telecel Cash, AT Money, cards)
+- Pay by **cash on delivery** or online through **Paystack** (MTN MoMo, Telecel Cash, AT Money, cards)
 - Account page, order history, order tracking per item, cancel while pending
 - Forgotten password reset by email (one-time link, expires in 3 days) and password change
 
@@ -27,13 +27,13 @@ All code and design in this repository are original.
 - Approve or suspend stores (suspending hides their products)
 - Feature or unlist products, manage categories
 - Orders with all items, mark cash orders as paid, cancel and restock
-- Payment log for every PaySwitch attempt
+- Payment log for every Paystack attempt
 - Vendor balances and payouts: see who is owed what, record each payout with its reference
 
 **Built-in safety**
 - Stock is locked while an order is placed, so the last unit can't be sold twice
 - Prices always come from the database, never from the browser
-- An order is marked paid only after PaySwitch's status endpoint confirms it, never on the customer's return link alone
+- An order is marked paid only after Paystack's verify endpoint confirms it, never on the customer's return link alone
 - Vendors can't see or change other vendors' products or orders
 
 ## Run it locally (Windows)
@@ -77,7 +77,7 @@ them); `python manage.py remove_demo --yes` removes it. Real data stays. See [DE
 | Vendor marks an item shipped / delivered / cancelled | Update | – | – |
 | Order cancelled (customer or admin) | Cancellation | Do not ship | – |
 
-Online (PaySwitch) orders send nothing until payment is confirmed, so vendors never ship unpaid orders, and a payment confirmed twice (return page and scheduled check) emails once. Vendor emails go to the store's email, or the owner's if the store has none.
+Online (Paystack) orders send nothing until payment is confirmed, so vendors never ship unpaid orders, and a payment confirmed twice (return page and scheduled check) emails once. Vendor emails go to the store's email, or the owner's if the store has none.
 
 **In development** emails are saved as files in `sent_emails/` instead of being sent; open them in a text editor. **To really send**, set the SMTP values in `.env` (`EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`, `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`) from your email provider, and set `SITE_URL` to your public address so links in emails work. A failed send is logged and never blocks an order.
 
@@ -175,7 +175,7 @@ Admin > Catalog > Flash sales: choose a product, a sale price (must be below its
 Anyone with an account can send a parcel anywhere in Ghana at `/parcels/`, whether or not it was bought on Wanzam.
 
 - **Price checker and booking** with a live price: route (same town / same region / another region) x weight, a minimum charged weight for bulky sizes, +GHS 10 for doorstep pickup (free when dropped at a hub), optional insurance (1.5% of the value, at least GHS 5). Prices are always recalculated on the server.
-- **Payment:** Mobile Money/card through PaySwitch (booked once paid), cash from the sender at collection, or cash from the receiver on delivery. Cash is marked paid when the rider records the pickup or delivery, and the rider's page totals the cash they're holding.
+- **Payment:** Mobile Money/card through Paystack (booked once paid), cash from the sender at collection, or cash from the receiver on delivery. Cash is marked paid when the rider records the pickup or delivery, and the rider's page totals the cash they're holding.
 - **Tracking:** public page at `/parcels/track/<number>/` with a progress bar and history. It shows towns and the receiver's first name only, no phones or addresses. Tracking numbers look like `WP7K3MZQ2A` (no 0/O or 1/I, so they're easy to read out on the phone).
 - **Texts and emails** to the sender and receiver at booking, collection, out for delivery (with the rider's number and any cash to have ready), failed attempt, delivery, return and cancellation.
 - **Dispatch desk** (`/parcels/dispatch/`) for staff: counts, filters and search; assign riders; move parcels along. **Riders** (`/parcels/rider/`) see only their own jobs and record delivery with the receiver's name and an optional photo. Steps can't be skipped or undone.
@@ -188,7 +188,7 @@ Anyone with an account can send a parcel anywhere in Ghana at `/parcels/`, wheth
 - **Riders:** create a user account, then add it under Admin > Riders.
 - **Dispatchers:** staff users with the "Can use the parcel dispatch desk" permission (superusers have it).
 - **Fees and limits:** `PARCEL_*` values in `.env`.
-- **Cancelling:** status changes go through the dispatch desk so every step is recorded. Booked parcels can be cancelled from the admin list. A sender who paid online can't cancel by themselves: staff cancel and refund through PaySwitch.
+- **Cancelling:** status changes go through the dispatch desk so every step is recorded. Booked parcels can be cancelled from the admin list. A sender who paid online can't cancel by themselves: staff cancel and refund from the Paystack dashboard.
 
 ### Tracking map
 
@@ -303,23 +303,30 @@ Repeated wrong passwords are slowed down on the shop sign-in **and** the admin s
 
 A successful sign-in resets that account's count. If you lock yourself out, wait, or clear the counters with `python manage.py shell -c "from django.core.cache import cache; cache.clear()"`. Behind a proxy or load balancer, set `RATELIMIT_TRUST_X_FORWARDED_FOR=true` so the real visitor IP is used (only then, or visitors could fake it). Limits are in `accounts/ratelimit.py`.
 
-## PaySwitch setup (online payments)
+## Sign in with Google
 
-Online payments go through PaySwitch's theteller checkout: MTN MoMo, Telecel Cash, AT Money, Visa and Mastercard.
+1. In Google Cloud Console, create a project, set up the **OAuth consent screen** (External; app name, support email, your domain), then **Credentials → Create credentials → OAuth client ID → Web application**.
+2. Add the authorised redirect URI `<SITE_URL>/accounts/google/callback/`, e.g. `https://www.blessmarket.store/accounts/google/callback/`. It must match `SITE_URL` exactly (with or without `www`).
+3. Put the client ID and secret in `.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` and restart. "Continue with Google" then appears on the sign-in and sign-up pages.
 
-1. Get a merchant account from PaySwitch (payswitch.com.gh). They give you a **merchant ID**, an **API user** and an **API key**, with separate test ones.
-2. Put them in `.env` as `PAYSWITCH_MERCHANT_ID`, `PAYSWITCH_API_USER` and `PAYSWITCH_API_KEY`, keep `PAYSWITCH_TEST_MODE=true`, and restart. "Mobile Money / card" appears at checkout and on parcel bookings. With any of the three missing, the site offers cash only.
-3. Schedule the payment check every 10 minutes. It catches customers who approved the MoMo prompt but closed the page before coming back:
-   ```powershell
-   schtasks /Create /SC MINUTE /MO 10 /TN "Wanzam check payments" /TR "C:\Users\yahaya\Documents\wanzam-store\.venv\Scripts\python.exe C:\Users\yahaya\Documents\wanzam-store\manage.py check_payments"
-   ```
-4. Going live: swap in your live keys and set `PAYSWITCH_TEST_MODE=false`. **Ask PaySwitch to confirm the live addresses.** The defaults are `https://checkout.theteller.net/initiate` and `https://prod.theteller.net/v1.1/users/transactions/{transaction_id}/status`. If they give you different ones, set `PAYSWITCH_INITIATE_URL` and `PAYSWITCH_STATUS_URL`.
+A new Google user gets an account with no password (they can set one with "Forgot your password?"). If an account with the same email already exists, it is linked to that Google account, but only when Google says the email is verified. Linked accounts are found by their Google ID, so they still work if the person changes their email here.
+
+## Paystack setup (online payments)
+
+Online payments go through Paystack's checkout: MTN MoMo, Telecel Cash, AT Money, Visa and Mastercard.
+
+1. Open a Paystack account for Ghana (paystack.com) and get it activated. In **Settings → API Keys & Webhooks** you'll find a test secret key (`sk_test_…`) and, once activated, a live one (`sk_live_…`).
+2. Put the secret key in `.env` as `PAYSTACK_SECRET_KEY` and restart. "Mobile Money / card" appears at checkout and on parcel bookings. With no key, the site offers cash only. Test keys move no real money.
+3. In the same Paystack page, set the **Webhook URL** to `https://<your-site>/payments/paystack/webhook/`. It lets Paystack tell the site about a payment even if the customer closes the page.
+4. Keep the payment check running every 10 minutes as a backup (`python manage.py check_payments`).
+5. Going live: replace the test key with the live key and restart.
 
 How it stays safe:
-- Each attempt gets a fresh 12-digit transaction id, saved in the payment log (admin → Payments) before the customer leaves.
-- The address PaySwitch sends the customer back to is never trusted. The site asks PaySwitch's status endpoint, and marks the order or parcel paid only for code `000`. If PaySwitch reports an amount, it must match what is owed. A mismatch is logged and left unpaid for staff to review.
+- Each attempt gets a fresh reference (`BM…`), saved in the payment log (admin → Payments) before the customer leaves.
+- The address Paystack sends the customer back to is never trusted, and neither is the webhook on its own (it must carry Paystack's signature, and even then the site asks Paystack). The order or parcel is marked paid only when Paystack's verify endpoint says `success`, in GHS, for exactly the amount owed. A mismatch is logged and left unpaid for staff to review.
 - Anything unclear stays "waiting", not "failed". The order page shows **Check payment**, and **Pay now** first re-checks earlier attempts, so nobody is charged twice.
 - Attempts still waiting after 48 hours are closed as abandoned.
+- Refunds are made from the Paystack dashboard.
 
 ## Tests
 
@@ -327,7 +334,7 @@ How it stays safe:
 python manage.py test
 ```
 
-Covers checkout and stock reservation, cancelling and restocking, vendor isolation, order status rules, PaySwitch payments (faked return links, wrong amount, declines and retries, no double charge, the scheduled check, request format), order emails and texts (including provider failures), password reset, sign-in limits, flash sales (price charged, sold-out and ended sales, price changing mid-checkout, cancellations), and parcels (pricing, booking, payment, tracking privacy, who can see/move what, the full delivery journey, and the shop link).
+Covers checkout and stock reservation, cancelling and restocking, vendor isolation, order status rules, Paystack payments (faked return links, signed webhooks, wrong amount or currency, declines and retries, no double charge, the scheduled check, request format), order emails and texts (including provider failures), password reset, sign-in limits, flash sales (price charged, sold-out and ended sales, price changing mid-checkout, cancellations), and parcels (pricing, booking, payment, tracking privacy, who can see/move what, the full delivery journey, and the shop link).
 
 ## Project layout
 
@@ -338,7 +345,7 @@ Covers checkout and stock reservation, cancelling and restocking, vendor isolati
 | `catalog` | Categories, products, reviews, wishlist, shop/search pages |
 | `cart` | Session cart and the coupon typed in it |
 | `orders` | Checkout, orders, per-vendor order items, commission, coupons, delivery rates by region |
-| `payments` | PaySwitch client, return page, `check_payments` command, payment log (orders and parcels) |
+| `payments` | Paystack client, return page, webhook, `check_payments` command, payment log (orders and parcels) |
 | `parcels` | Wanzam Parcels: pricing, booking, tracking, dispatch desk, riders, labels |
 | `core` | Home and info pages, template helpers, `seed_demo` |
 
@@ -350,10 +357,10 @@ On Namecheap (or any cPanel) shared hosting, follow [DEPLOY-NAMECHEAP.md](DEPLOY
 - MySQL or PostgreSQL instead of SQLite (`DB_ENGINE=mysql` + `pip install mysqlclient`)
 - `python manage.py collectstatic`; serve `staticfiles/` and `media/` from the web server
 - Run with gunicorn/uvicorn (Linux) or waitress (Windows) behind HTTPS
-- Real email backend (SMTP), LetsFish SMS keys and PaySwitch live keys
+- Real email backend (SMTP), LetsFish SMS keys and Paystack live secret key
 - `BACKGROUND_TASKS=true` and `python manage.py qcluster` running as a service (sends messages and runs the payment check and monthly invoices)
 
 ## Not built yet (next steps)
 
-- Paying vendors and riders through PaySwitch automatically (payouts are recorded by staff for now)
+- Paying vendors and riders through Paystack transfers automatically (payouts are recorded by staff for now)
 - Online payment of business invoices (staff mark them paid)

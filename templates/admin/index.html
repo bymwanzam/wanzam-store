@@ -61,7 +61,7 @@
   <section class="wz-alerts" aria-label="Needs attention">
     {% if d.stores_pending %}<a class="wz-alert" href="{% url 'admin:stores_store_changelist' %}?status__exact=pending">{% include "admin/_wz_icon.html" with name="stores" %}<span><b>{{ d.stores_pending }}</b> store application{{ d.stores_pending|pluralize }} waiting for review</span><span class="wz-arrow">→</span></a>{% endif %}
     {% if d.low_stock %}<a class="wz-alert" href="{% url 'admin:catalog_product_changelist' %}?o=5">{% include "admin/_wz_icon.html" with name="alert" %}<span><b>{{ d.low_stock }}</b> product{{ d.low_stock|pluralize }} with 3 or fewer left</span><span class="wz-arrow">→</span></a>{% endif %}
-    {% if d.payments_waiting %}<a class="wz-alert" href="{% url 'admin:payments_payment_changelist' %}?status__exact=initialized">{% include "admin/_wz_icon.html" with name="payments" %}<span><b>{{ d.payments_waiting }}</b> online payment{{ d.payments_waiting|pluralize }} waiting for PaySwitch</span><span class="wz-arrow">→</span></a>{% endif %}
+    {% if d.payments_waiting %}<a class="wz-alert" href="{% url 'admin:payments_payment_changelist' %}?status__exact=initialized">{% include "admin/_wz_icon.html" with name="payments" %}<span><b>{{ d.payments_waiting }}</b> online payment{{ d.payments_waiting|pluralize }} waiting for Paystack</span><span class="wz-arrow">→</span></a>{% endif %}
   </section>
   {% endif %}
 

@@ -3,13 +3,13 @@ from datetime import timedelta
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from payments import payswitch, services
+from payments import paystack, services
 from payments.models import Payment
 
 
 class Command(BaseCommand):
     help = (
-        "Ask PaySwitch about online payments that are still waiting, e.g. customers who approved the "
+        "Ask Paystack about online payments that are still waiting, e.g. customers who approved the "
         "Mobile Money prompt but closed the page. Run every 10-15 minutes (Task Scheduler or cron)."
     )
 
@@ -19,8 +19,8 @@ class Command(BaseCommand):
                             help="Skip attempts younger than this many minutes; the customer may still be paying.")
 
     def handle(self, *, hours, min_age, **options):
-        if not payswitch.configured():
-            self.stdout.write("PaySwitch is not set up; nothing to check.")
+        if not paystack.configured():
+            self.stdout.write("Paystack is not set up; nothing to check.")
             return
         now = timezone.now()
         waiting = Payment.objects.filter(
@@ -31,7 +31,7 @@ class Command(BaseCommand):
         for payment in waiting:
             try:
                 payment = services.check(payment)
-            except payswitch.PaySwitchError as exc:
+            except paystack.PaystackError as exc:
                 counts["errors"] += 1
                 self.stderr.write(f"{payment.reference}: {exc}")
                 continue

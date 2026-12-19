@@ -13,8 +13,8 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from orders.models import Order, OrderItem
-from payments import payswitch, services as payment_services
-from payments.payswitch import configured as payswitch_configured
+from payments import paystack, services as payment_services
+from payments.paystack import configured as paystack_configured
 
 from . import codes, services, settlements
 from .forms import AssignForm, BookingForm, BusinessApplyForm, QuoteForm, StatusForm, TrackForm
@@ -243,7 +243,7 @@ def detail(request, number):
         "map_data": parcel_map(parcel, events, precise=True),
         "steps": _progress(parcel),
         "can_manage": can_manage(request.user, parcel),
-        "online_on": payswitch_configured(),
+        "online_on": paystack_configured(),
     })
 
 
@@ -261,7 +261,7 @@ def cancel(request, number):
 
 @login_required
 def pay(request, number):
-    """Send the sender to PaySwitch to pay for a parcel."""
+    """Send the sender to Paystack to pay for a parcel."""
     parcel = get_object_or_404(Parcel, tracking_number=number, sender=request.user)
     if parcel.status != S.AWAITING_PAYMENT or parcel.is_paid:
         return redirect(parcel)
@@ -270,7 +270,7 @@ def pay(request, number):
         return redirect(parcel)
     try:
         return redirect(payment_services.start_checkout(request, parcel=parcel))
-    except payswitch.PaySwitchError as exc:
+    except paystack.PaystackError as exc:
         messages.error(request, f"Online payment could not start: {exc}")
         return redirect(parcel)
 

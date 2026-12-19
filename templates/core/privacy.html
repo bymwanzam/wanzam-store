@@ -44,6 +44,7 @@
         <h3>Information you give us</h3>
         <ul>
           <li><strong>Your account:</strong> your name, email address, phone number and password. Your password is stored scrambled (hashed); nobody at {{ SITE_NAME }} can read it.</li>
+          {% if GOOGLE_SIGN_IN %}<li><strong>Signing in with Google:</strong> if you choose "Continue with Google", Google tells us your name, your email address and an account number that identifies your Google account. We use these only to create your account and sign you in. We don't get your Google password, contacts or anything else from your Google account. See Google's own privacy policy for what Google keeps.</li>{% endif %}
           <li><strong>Orders:</strong> the delivery name, phone number, address, city and region you enter at checkout, what you ordered and any coupon used.</li>
           <li><strong>Parcels:</strong> sender and recipient names, phone numbers, addresses, the map pin you choose, and a description and declared value of the parcel.</li>
           <li><strong>Selling with us:</strong> your store's details and the Mobile Money or bank account (number, network or bank, and account name) we pay your earnings into.</li>
@@ -53,7 +54,7 @@
         </ul>
         <h3>Information collected as you use the site</h3>
         <ul>
-          <li><strong>Payments:</strong> online payments are handled by our payment provider, PaySwitch (theteller). You enter your card or Mobile Money details on their secure page. We never see or store your card number, card security code or Mobile Money PIN. We keep only the payment reference, amount and whether it succeeded.</li>
+          <li><strong>Payments:</strong> online payments are handled by our payment provider, Paystack. You enter your card or Mobile Money details on their secure page. We never see or store your card number, card security code or Mobile Money PIN. We keep only the payment reference, amount and whether it succeeded.</li>
           <li><strong>Rider location:</strong> while a rider is delivering a parcel, their phone can share its position so senders can follow the delivery on a map. We do not track shoppers' locations.</li>
           <li><strong>Security records:</strong> your internet (IP) address and the times of sign-in attempts and password resets, used to block people trying to break into accounts.</li>
           <li><strong>Cookies:</strong> small files that keep you signed in and remember your cart. See <a href="#cookies">Cookies</a> below.</li>

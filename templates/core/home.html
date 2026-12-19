@@ -120,7 +120,7 @@
       {% for store in stores %}
       <a class="store-card" href="{{ store.get_absolute_url }}">
         <span class="avatar">{% if store.logo %}<img src="{{ store.logo.url }}" alt="">{% else %}{{ store.initials }}{% endif %}</span>
-        <span><strong>{{ store.name }}</strong><br><span class="muted small">{{ store.product_count }} product{{ store.product_count|pluralize }}{% if store.city %} · {{ store.city }}{% endif %}</span></span>
+        <span><strong>{{ store.name }}</strong><br><span class="muted small">{{ store.product_count }} product{{ store.product_count|pluralize }}</span></span>
         <span class="store-go" aria-hidden="true">→</span>
       </a>
       {% endfor %}

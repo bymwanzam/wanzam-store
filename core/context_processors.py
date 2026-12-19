@@ -29,6 +29,7 @@ def site(request):
         "IDLE_LOGOUT_SECONDS": settings.IDLE_LOGOUT_SECONDS,
         "category_menu": category_menu(),
         "help_topics": HelpTopic.shown(),
+        "GOOGLE_SIGN_IN": bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET),
         # The shop's WhatsApp, else the first phone number that's on WhatsApp.
         "help_whatsapp": site_settings.whatsapp_link or next((p.whatsapp_link for p in phones if p.whatsapp_link), ""),
     }

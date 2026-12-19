@@ -1,0 +1,15 @@
+{# Store name, seller score, followers and the Follow button. Needs: store, seller, followers, following, own_store. #}
+<div class="sx-side-body sx-seller">
+  <span class="avatar">{% if store.logo %}<img src="{{ store.logo.url }}" alt="">{% else %}{{ store.initials }}{% endif %}</span>
+  <div class="sx-seller-text">
+    <a href="{% url 'catalog:store_profile' store.slug %}"><strong>{{ store.name }}</strong></a>
+    {% if seller.score is not None %}<p><strong>{{ seller.score }}%</strong> Seller Score</p>{% else %}<p class="muted">New seller</p>{% endif %}
+    <p><strong>{{ followers }}</strong> Follower{{ followers|pluralize }}</p>
+  </div>
+  {% if not own_store %}
+  <form method="post" action="{% url 'catalog:store_follow' store.slug %}">{% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <button class="sx-follow{% if following %} is-on{% endif %}" type="submit" aria-pressed="{{ following|yesno:'true,false' }}">{% if following %}Following{% else %}Follow{% endif %}</button>
+  </form>
+  {% endif %}
+</div>

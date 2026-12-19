@@ -238,14 +238,15 @@ PARCEL_INSURANCE_MIN_FEE = env("PARCEL_INSURANCE_MIN_FEE", "5.00")
 PARCEL_MAX_WEIGHT_KG = int(env("PARCEL_MAX_WEIGHT_KG", "30"))
 PARCEL_MAX_DECLARED_VALUE = int(env("PARCEL_MAX_DECLARED_VALUE", "20000"))
 
-# --- PaySwitch / theteller (Mobile Money + cards). Leave any of the three empty to hide the option. ---
-PAYSWITCH_MERCHANT_ID = env("PAYSWITCH_MERCHANT_ID", "")
-PAYSWITCH_API_USER = env("PAYSWITCH_API_USER", "")
-PAYSWITCH_API_KEY = env("PAYSWITCH_API_KEY", "")
-PAYSWITCH_TEST_MODE = env_bool("PAYSWITCH_TEST_MODE", True)  # test.theteller.net until you go live
-# Only set these if PaySwitch gives you different addresses ({transaction_id} is filled in).
-PAYSWITCH_INITIATE_URL = env("PAYSWITCH_INITIATE_URL", "")
-PAYSWITCH_STATUS_URL = env("PAYSWITCH_STATUS_URL", "")
+# --- Paystack (Mobile Money + cards). Leave the secret key empty to offer cash only. ---
+# Use the sk_test_ key until you go live, then the sk_live_ key. Webhook URL: <site>/payments/paystack/webhook/
+PAYSTACK_SECRET_KEY = env("PAYSTACK_SECRET_KEY", "")
+
+# --- Sign in with Google. Leave either empty to hide the button. ---
+# Google Cloud Console > APIs & Services > Credentials > OAuth client ID (Web application).
+# Authorised redirect URI: <SITE_URL>/accounts/google/callback/
+GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = env("GOOGLE_CLIENT_SECRET", "")
 
 if not DEBUG:
     SESSION_COOKIE_SECURE = env_bool("SECURE_COOKIES", True)

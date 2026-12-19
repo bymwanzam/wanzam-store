@@ -8,7 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from catalog.models import WishlistItem
-from core.tests import CHECKOUT_URL, PAYSWITCH, MarketplaceTestCase
+from core.tests import CHECKOUT_URL, PAYSTACK, MarketplaceTestCase
 from orders.models import Coupon, DeliveryRate, Order
 from payments.models import Payment
 
@@ -213,13 +213,13 @@ class CouponTests(MarketplaceTestCase):
         self.client.post(reverse("cart:coupon_remove"))
         self.assertNotIn("cart_coupon", self.client.session)
 
-    @override_settings(**PAYSWITCH)
+    @override_settings(**PAYSTACK)
     def test_online_payment_charges_the_discounted_total(self):
         make_coupon()
         self.client.force_login(self.shopper)
         self.add(self.pa)
         self.apply("SAVE10")
-        with mock.patch("payments.payswitch.initiate", return_value=CHECKOUT_URL):
+        with mock.patch("payments.paystack.initialize", return_value=CHECKOUT_URL):
             self.checkout("online")
             order = Order.objects.get()
             self.client.get(reverse("payments:pay_order", args=[order.number]))

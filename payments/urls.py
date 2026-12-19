@@ -6,5 +6,6 @@ app_name = "payments"
 
 urlpatterns = [
     path("order/<str:number>/pay/", views.pay_order, name="pay_order"),
-    path("payswitch/return/", views.payswitch_return, name="payswitch_return"),
+    path("paystack/return/", views.paystack_return, name="paystack_return"),
+    path("paystack/webhook/", views.paystack_webhook, name="paystack_webhook"),
 ]

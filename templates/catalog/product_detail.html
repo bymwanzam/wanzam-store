@@ -109,7 +109,7 @@
 
         <ul class="sx-assure">
           <li><span class="perk-icon" style="--k:#ff8a00">{% include "partials/icon.html" with name="phone" %}</span><div><strong>Pay your way</strong><span>MoMo, card or cash on delivery</span></div></li>
-          <li><span class="perk-icon" style="--k:#00a9c0">{% include "partials/icon.html" with name="shield" %}</span><div><strong>Secure checkout</strong><span>Payments through PaySwitch</span></div></li>
+          <li><span class="perk-icon" style="--k:#00a9c0">{% include "partials/icon.html" with name="shield" %}</span><div><strong>Secure checkout</strong><span>Payments through Paystack</span></div></li>
         </ul>
       </div>
     </div>
@@ -149,28 +149,11 @@
       </section>
 
       <section class="sx-card sx-side-card" aria-labelledby="seller-head">
-        <a class="sx-side-head sx-side-link" id="seller-head" href="{{ product.store.get_absolute_url }}">Seller information {% include "partials/icon.html" with name="chevron-right" %}</a>
-        <div class="sx-side-body sx-seller">
-          <span class="avatar">{% if product.store.logo %}<img src="{{ product.store.logo.url }}" alt="">{% else %}{{ product.store.initials }}{% endif %}</span>
-          <div>
-            <a href="{{ product.store.get_absolute_url }}"><strong>{{ product.store.name }}</strong></a>
-            {% if seller.score is not None %}<p><strong>{{ seller.score }}%</strong> seller score <span class="muted">({{ seller.orders }} order{{ seller.orders|pluralize }})</span></p>
-            {% else %}<p class="muted">New seller</p>{% endif %}
-            {% if product.store.city %}<p class="muted">{{ product.store.city }}</p>{% endif %}
-          </div>
-        </div>
+        {% url 'catalog:store_profile' product.store.slug as profile_url %}
+        <a class="sx-side-head sx-side-link" id="seller-head" href="{{ profile_url }}">Seller information {% include "partials/icon.html" with name="chevron-right" %}</a>
+        {% include "catalog/_seller_follow.html" with store=product.store %}
         <div class="sx-side-body">
-          <h3 class="sx-perf-head">Seller performance</h3>
-          {% if seller.rows %}
-          <ul class="sx-perf">
-            {% for label, grade, tone, detail in seller.rows %}
-            <li class="{{ tone }}" title="{{ detail }}"><span class="dot" aria-hidden="true"></span>{{ label }}: <strong>{{ grade }}</strong></li>
-            {% endfor %}
-          </ul>
-          {% if seller.score is not None %}<p class="sx-side-note">Seller score is the share of orders the seller delivered rather than cancelled.</p>{% endif %}
-          {% else %}
-          <p class="sx-side-note">Not enough orders yet to rate this seller.</p>
-          {% endif %}
+          {% include "catalog/_seller_perf.html" %}
           <a class="btn btn-ghost btn-sm btn-block" href="{{ product.store.get_absolute_url }}">Visit store</a>
         </div>
       </section>
@@ -208,7 +191,8 @@
             <label for="star{{ value }}" title="{{ label }}">★</label>
             {% endfor %}
           </div>
-          <div class="field" style="margin-top:.5rem">{{ review_form.comment }}</div>
+          <div class="field" style="margin-top:.5rem">{{ review_form.title }}</div>
+          <div class="field">{{ review_form.comment }}</div>
           <button class="btn btn-brand btn-sm" type="submit">Submit review</button>
         </form>
         {% endif %}
@@ -222,6 +206,7 @@
         <div>
           <p class="sx-review-meta"><strong>{{ r.user.first_name|default:"Customer" }}</strong> <span class="muted small">· {{ r.created_at|date:"j M Y" }}</span></p>
           {% include "partials/stars.html" with value=r.rating %}
+          {% if r.title %}<p style="margin:.4rem 0 0"><strong>{{ r.title }}</strong></p>{% endif %}
           {% if r.comment %}<p style="margin:.4rem 0 0">{{ r.comment }}</p>{% endif %}
         </div>
       </div>

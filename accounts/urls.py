@@ -12,6 +12,8 @@ urlpatterns = [
     path("session/idle-logout/", views.idle_logout, name="idle_logout"),
     path("signup/", views.signup, name="signup"),
     path("profile/", views.profile, name="profile"),
+    path("google/", views.google_start, name="google_start"),
+    path("google/callback/", views.google_callback, name="google_callback"),
 
     # Forgotten password: request a link by email, then choose a new password.
     path("password/reset/", views.ResetPasswordView.as_view(), name="password_reset"),

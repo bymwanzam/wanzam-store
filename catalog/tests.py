@@ -12,7 +12,7 @@ from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from catalog.models import FlashSale, Product, ProductImage, ProductVariant
+from catalog.models import FlashSale, Product, ProductImage, ProductVariant, Review
 from core.tests import MarketplaceTestCase
 from orders.models import Order, OrderItem
 
@@ -398,5 +398,83 @@ class ProductPageSidebarTests(MarketplaceTestCase):
         perf = seller_performance(self.store_a)
         self.assertEqual((perf["orders"], perf["score"]), (9, 89))
         rows = {label: grade for label, grade, _, _ in perf["rows"]}
-        self.assertEqual(rows["Delivery speed"], "Excellent")
+        self.assertEqual(rows["Shipping speed"], "Excellent")
         self.assertEqual(rows["Cancellation rate"], "Poor")  # 1 of 9 is 11%
+
+
+class SellerProfileTests(MarketplaceTestCase):
+    def deliver(self, user, product):
+        from orders.models import Order, OrderItem
+        order = Order.objects.create(user=user, full_name="C", email="c@x.com", phone="024", address="x",
+                                     city="Accra", region="Greater Accra")
+        return OrderItem.objects.create(order=order, product=product, store=product.store, product_name=product.name,
+                                        unit_price=Decimal("100"), quantity=1, line_total=Decimal("100"),
+                                        status=OrderItem.Status.DELIVERED, delivered_at=timezone.now())
+
+    def test_follow_and_unfollow(self):
+        from stores.models import StoreFollow
+        url = reverse("catalog:store_follow", args=[self.store_a.slug])
+        resp = self.client.post(url)  # signed out: asked to sign in first
+        self.assertIn(reverse("accounts:login"), resp["Location"])
+        self.assertFalse(StoreFollow.objects.exists())
+
+        self.client.force_login(self.shopper)
+        self.client.post(url, {"next": self.pa.get_absolute_url()})
+        page = self.client.get(self.pa.get_absolute_url())
+        self.assertEqual((page.context["followers"], page.context["following"]), (1, True))
+        self.assertContains(page, "Following")
+        self.client.post(url)
+        self.assertFalse(StoreFollow.objects.exists())
+
+    def test_owner_cannot_follow_own_store(self):
+        from stores.models import StoreFollow
+        self.client.force_login(self.store_a.owner)
+        self.client.post(reverse("catalog:store_follow", args=[self.store_a.slug]))
+        self.assertFalse(StoreFollow.objects.exists())
+        self.assertNotContains(self.client.get(self.pa.get_absolute_url()), 'class="sx-follow')
+
+    def test_outside_next_is_ignored(self):
+        self.client.force_login(self.shopper)
+        resp = self.client.post(reverse("catalog:store_follow", args=[self.store_a.slug]), {"next": "https://evil.test/"},
+                                HTTP_REFERER="https://evil.test/")
+        self.assertEqual(resp["Location"], reverse("catalog:store_profile", args=[self.store_a.slug]))
+
+    def test_profile_page_lists_reviews_with_verified_purchase(self):
+        from accounts.models import User
+        buyer = User.objects.create_user(email="esther@x.com", password="x", first_name="Esther", last_name="Owusu")
+        self.deliver(buyer, self.pa)
+        Review.objects.create(product=self.pa, user=buyer, rating=4, title="I loved it", comment="Blends well")
+        Review.objects.create(product=self.pa, user=self.shopper, rating=2, comment="Meh")
+        resp = self.client.get(reverse("catalog:store_profile", args=[self.store_a.slug]))
+        self.assertContains(resp, "Customer Reviews (2)")
+        self.assertContains(resp, "I loved it")
+        self.assertContains(resp, "by Esther O.")
+        self.assertContains(resp, "Verified Purchase", count=1)  # only the buyer who received it
+        self.assertContains(resp, "Successful Sales: <strong>1</strong>")
+        self.assertContains(resp, "Less than a month")
+
+    def test_reviews_are_paginated(self):
+        from accounts.models import User
+        for i in range(12):
+            u = User.objects.create_user(email=f"r{i}@x.com", password="x")
+            Review.objects.create(product=self.pa, user=u, rating=5)
+        url = reverse("catalog:store_profile", args=[self.store_a.slug])
+        self.assertEqual(len(self.client.get(url).context["page"]), 10)
+        self.assertEqual(len(self.client.get(url, {"page": 2}).context["page"]), 2)
+
+    def test_quality_score_and_bands(self):
+        from accounts.models import User
+        from stores.performance import sales_band, seller_performance, selling_for
+        for i, stars in enumerate([5, 5, 4, 2]):
+            Review.objects.create(product=self.pa, user=User.objects.create_user(email=f"q{i}@x.com"), rating=stars)
+        rows = {label: grade for label, grade, _, _ in seller_performance(self.store_a)["rows"]}
+        self.assertEqual(rows["Quality score"], "Good")  # 3 of 4 = 75%
+        self.assertEqual([sales_band(n) for n in (7, 10, 120, 1500)], ["7", "10+", "100+", "1,000+"])
+        now = timezone.now()
+        self.assertEqual(selling_for(now - timedelta(days=400), now), "1 year")
+        self.assertEqual(selling_for(now - timedelta(days=65), now), "2 months")
+
+    def test_suspended_store_has_no_profile(self):
+        from stores.models import Store
+        Store.objects.filter(pk=self.store_a.pk).update(status=Store.Status.SUSPENDED)
+        self.assertEqual(self.client.get(reverse("catalog:store_profile", args=[self.store_a.slug])).status_code, 404)

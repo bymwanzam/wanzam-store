@@ -19,10 +19,10 @@
 <div class="vx-alert pc-alert">
   {% include "partials/icon.html" with name="phone" %}
   <span><b>Payment needed.</b> Your parcel is booked as soon as it's paid.
-    {% with last=parcel.payments.first %}{% if online_on and last.status == "initialized" and last.provider == "payswitch" %}<br><span class="vx-sub">Already approved it on your phone? Check before paying again.</span>{% endif %}{% endwith %}</span>
+    {% with last=parcel.payments.first %}{% if online_on and last.status == "initialized" and last.provider == "paystack" %}<br><span class="vx-sub">Already approved it on your phone? Check before paying again.</span>{% endif %}{% endwith %}</span>
   {% if online_on %}
   <span class="pc-alert-actions">
-    {% with last=parcel.payments.first %}{% if last.status == "initialized" and last.provider == "payswitch" %}<a class="btn btn-ghost btn-sm" href="{% url 'payments:payswitch_return' %}?transaction_id={{ last.reference }}">Check payment</a>{% endif %}{% endwith %}
+    {% with last=parcel.payments.first %}{% if last.status == "initialized" and last.provider == "paystack" %}<a class="btn btn-ghost btn-sm" href="{% url 'payments:paystack_return' %}?reference={{ last.reference }}">Check payment</a>{% endif %}{% endwith %}
     <a class="btn btn-brand btn-sm" href="{% url 'parcels:pay' parcel.tracking_number %}">Pay {{ parcel.total|money }} now</a>
   </span>
   {% endif %}

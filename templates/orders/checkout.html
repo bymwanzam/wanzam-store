@@ -50,7 +50,7 @@
           <span class="vx-pay-icon">{% if radio.data.value == "cod" %}{% include "partials/icon.html" with name="truck" %}{% else %}{% include "partials/icon.html" with name="phone" %}{% endif %}</span>
           <span class="vx-pay-text">
             <strong>{{ radio.choice_label }}</strong>
-            <span>{% if radio.data.value == "cod" %}Pay in cash when your order is delivered.{% else %}MTN MoMo, Telecel Cash, AT Money, Visa or Mastercard. You'll pay securely on PaySwitch.{% endif %}</span>
+            <span>{% if radio.data.value == "cod" %}Pay in cash when your order is delivered.{% else %}MTN MoMo, Telecel Cash, AT Money, Visa or Mastercard. You'll pay securely on Paystack.{% endif %}</span>
             {% if radio.data.value != "cod" %}<span class="vx-pay-chips"><i>MTN MoMo</i><i>Telecel Cash</i><i>AT Money</i><i>Visa</i><i>Mastercard</i></span>{% endif %}
           </span>
           <span class="vx-pay-check" aria-hidden="true"></span>

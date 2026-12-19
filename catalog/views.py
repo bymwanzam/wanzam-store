@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_POST
 
-from stores.models import Store
+from stores.models import Store, StoreFollow
 
 from .forms import ReviewForm
 from .models import Brand, Category, FlashSale, Product, Review, WishlistItem
@@ -125,6 +125,7 @@ def product_detail(request, slug):
         "related": related, "review_form": ReviewForm(instance=user_review), "user_review": user_review,
         "in_cart": Cart(request).quantity_of_product(product),
         "seller": seller_performance(product.store),
+        **_follow_info(request, product.store),
         "regions": [r for r, _ in REGION_CHOICES], "region": region,
         # For the script that shows this item's delivery fee and dates for the chosen region.
         "delivery": {
@@ -165,7 +166,62 @@ def store_list(request):
 def store_detail(request, slug):
     store = get_object_or_404(Store, slug=slug, status=Store.Status.APPROVED)
     products = Product.objects.visible().filter(store=store)
-    return _listing(request, products, {"title": store.name, "store": store, "store_product_count": products.count()})
+    return _listing(request, products, {"title": store.name, "store": store, "store_product_count": products.count(),
+                                        **_follow_info(request, store)})
+
+
+def _follow_info(request, store):
+    user = request.user
+    return {
+        "followers": store.followers.count(),
+        "following": user.is_authenticated and store.followers.filter(user=user).exists(),
+        "own_store": user.is_authenticated and store.owner_id == user.pk,
+    }
+
+
+REVIEWS_PER_PAGE = 10
+
+
+def store_profile(request, slug):
+    """Seller profile: score, followers, how long they've sold, performance and every review of their products."""
+    from orders.models import OrderItem
+    from stores.performance import sales_band, seller_performance, selling_for
+
+    store = get_object_or_404(Store, slug=slug, status=Store.Status.APPROVED)
+    seller = seller_performance(store)
+    reviews = Review.objects.filter(product__store=store).select_related("user", "product")
+    page = Paginator(reviews, REVIEWS_PER_PAGE).get_page(request.GET.get("page"))
+    # "Verified purchase": the reviewer received this product from an order.
+    pairs = {(r.user_id, r.product_id) for r in page}
+    bought = set(OrderItem.objects.filter(
+        status=OrderItem.Status.DELIVERED, product_id__in={p for _, p in pairs},
+        order__user_id__in={u for u, _ in pairs},
+    ).values_list("order__user_id", "product_id"))
+    for r in page:
+        r.verified = (r.user_id, r.product_id) in bought
+    return render(request, "catalog/store_profile.html", {
+        "store": store, "seller": seller, "page": page, "review_count": page.paginator.count,
+        "selling_for": selling_for(store.created_at), "sales": sales_band(seller["delivered"]),
+        **_follow_info(request, store),
+    })
+
+
+@require_POST
+def store_follow(request, slug):
+    store = get_object_or_404(Store, slug=slug, status=Store.Status.APPROVED)
+    back = _safe_next(request, reverse("catalog:store_profile", args=[store.slug]))
+    if not request.user.is_authenticated:
+        messages.info(request, "Sign in to follow stores.")
+        return redirect(f"{reverse('accounts:login')}?{urlencode({'next': back})}")
+    if store.owner_id == request.user.pk:
+        return redirect(back)
+    removed, _ = StoreFollow.objects.filter(user=request.user, store=store).delete()
+    if not removed:
+        StoreFollow.objects.get_or_create(user=request.user, store=store)
+        messages.success(request, f"You're following {store.name}.")
+    else:
+        messages.info(request, f"You've unfollowed {store.name}.")
+    return redirect(back)
 
 
 # ---- Wishlist ----------------------------------------------------------------------

@@ -1,4 +1,6 @@
-import base64
+import hashlib
+import hmac
+import json
 from datetime import timedelta
 from decimal import Decimal
 from io import StringIO
@@ -17,23 +19,27 @@ from accounts.models import User
 from core import sms
 from catalog.models import Category, Product
 from orders.models import Order, OrderItem
-from payments import payswitch
+from payments import paystack
 from payments.models import Payment
 from stores.models import Store
 
-PAYSWITCH = {"PAYSWITCH_MERCHANT_ID": "TTM-00000001", "PAYSWITCH_API_USER": "wanzam", "PAYSWITCH_API_KEY": "key-123"}
-CHECKOUT_URL = "https://test.theteller.net/checkout/checkout/abc123"
+PAYSTACK = {"PAYSTACK_SECRET_KEY": "sk_test_123"}
+CHECKOUT_URL = "https://checkout.paystack.com/abc123"
 
 
 def approved(payment, **overrides):
-    """What PaySwitch's status endpoint says about a successful payment."""
-    reply = {"code": "000", "status": "approved", "reason": "Transaction successful",
-             "transaction_id": payment.reference, "amount": f"{int(payment.amount * 100):012d}"}
-    reply.update(overrides)
-    return reply
+    """What Paystack's verify endpoint says about a successful payment."""
+    data = {"status": "success", "reference": payment.reference, "amount": int(payment.amount * 100),
+            "currency": "GHS", "channel": "mobile_money", "gateway_response": "Approved"}
+    data.update(overrides)
+    return {"status": True, "message": "Verification successful", "data": data}
 
 
-@override_settings(SMS_BACKEND="locmem", PAYSWITCH_MERCHANT_ID="")  # no online payments unless a test turns them on
+def reply(payment, status, **extra):
+    return {"status": True, "data": {"status": status, "reference": payment.reference, "amount": 100, **extra}}
+
+
+@override_settings(SMS_BACKEND="locmem", PAYSTACK_SECRET_KEY="")  # no online payments unless a test turns them on
 class MarketplaceTestCase(TestCase):
     def setUp(self):
         sms.outbox.clear()
@@ -194,12 +200,12 @@ class VendorTests(MarketplaceTestCase):
         self.assertEqual(item.status, OrderItem.Status.PENDING)
 
 
-@override_settings(**PAYSWITCH)
-class PaySwitchTests(MarketplaceTestCase):
+@override_settings(**PAYSTACK)
+class PaystackTests(MarketplaceTestCase):
     def place_online_order(self):
         self.client.force_login(self.shopper)
         self.add(self.pa)
-        with mock.patch("payments.payswitch.initiate", return_value=CHECKOUT_URL) as initiate:
+        with mock.patch("payments.paystack.initialize", return_value=CHECKOUT_URL) as initiate:
             resp = self.checkout(method="online")
             order = Order.objects.get()
             self.assertRedirects(resp, reverse("payments:pay_order", args=[order.number]), fetch_redirect_response=False)
@@ -207,18 +213,19 @@ class PaySwitchTests(MarketplaceTestCase):
         self.assertEqual(resp["Location"], CHECKOUT_URL)
         payment = Payment.objects.get(order=order)
         kwargs = initiate.call_args.kwargs
-        self.assertEqual((kwargs["transaction_id"], kwargs["amount"]), (payment.reference, Decimal("120.00")))
-        self.assertTrue(kwargs["redirect_url"].endswith(reverse("payments:payswitch_return")))
+        self.assertEqual((kwargs["reference"], kwargs["amount"], kwargs["email"]),
+                         (payment.reference, Decimal("120.00"), order.email))
+        self.assertTrue(kwargs["callback_url"].endswith(reverse("payments:paystack_return")))
         return order, payment
 
     def come_back(self, payment, reply, **query):
-        with mock.patch("payments.payswitch.status", return_value=reply):
-            return self.client.get(reverse("payments:payswitch_return"), {"transaction_id": payment.reference, **query})
+        with mock.patch("payments.paystack.verify", return_value=reply):
+            return self.client.get(reverse("payments:paystack_return"), {"reference": payment.reference, **query})
 
-    def test_paid_only_after_payswitch_confirms(self):
+    def test_paid_only_after_paystack_confirms(self):
         order, payment = self.place_online_order()  # 100 + 20 delivery = GHS 120.00
-        self.assertEqual((len(payment.reference), payment.provider), (12, "payswitch"))
-        resp = self.come_back(payment, approved(payment, r_switch="MTN"), code="000", status="approved")
+        self.assertEqual((payment.reference[:2], payment.provider), ("BM", "paystack"))
+        resp = self.come_back(payment, approved(payment, channel="MTN"), trxref=payment.reference)
         self.assertRedirects(resp, order.get_absolute_url())
         order.refresh_from_db()
         payment.refresh_from_db()
@@ -227,9 +234,8 @@ class PaySwitchTests(MarketplaceTestCase):
 
     def test_the_return_address_alone_proves_nothing(self):
         order, payment = self.place_online_order()
-        # The browser claims success but PaySwitch says it's still waiting for the MoMo approval.
-        self.come_back(payment, {"code": "111", "status": "pending", "reason": "Awaiting approval"},
-                       code="000", status="approved")
+        # The browser claims success but Paystack says it's still waiting for the MoMo approval.
+        self.come_back(payment, reply(payment, "ongoing"), status="success")
         order.refresh_from_db()
         payment.refresh_from_db()
         self.assertFalse(order.is_paid)
@@ -237,7 +243,7 @@ class PaySwitchTests(MarketplaceTestCase):
 
     def test_wrong_amount_is_not_accepted(self):
         order, payment = self.place_online_order()
-        self.come_back(payment, approved(payment, amount="000000000100"))
+        self.come_back(payment, approved(payment, amount=100))
         order.refresh_from_db()
         payment.refresh_from_db()
         self.assertFalse(order.is_paid)
@@ -245,19 +251,19 @@ class PaySwitchTests(MarketplaceTestCase):
 
     def test_declined_payment_can_be_retried(self):
         order, payment = self.place_online_order()
-        self.come_back(payment, {"code": "100", "status": "declined", "reason": "Insufficient funds"})
+        self.come_back(payment, reply(payment, "failed", gateway_response="Insufficient funds"))
         order.refresh_from_db()
         self.assertEqual(order.payment_status, Order.PaymentStatus.FAILED)
         self.assertTrue(order.awaiting_online_payment)
-        with mock.patch("payments.payswitch.initiate", return_value=CHECKOUT_URL):
+        with mock.patch("payments.paystack.initialize", return_value=CHECKOUT_URL):
             resp = self.client.get(reverse("payments:pay_order", args=[order.number]))
         self.assertEqual(resp["Location"], CHECKOUT_URL)
         self.assertEqual(order.payments.count(), 2)
 
     def test_pay_again_first_checks_the_earlier_attempt(self):
         order, payment = self.place_online_order()
-        with mock.patch("payments.payswitch.status", return_value=approved(payment)), \
-                mock.patch("payments.payswitch.initiate") as initiate:
+        with mock.patch("payments.paystack.verify", return_value=approved(payment)), \
+                mock.patch("payments.paystack.initialize") as initiate:
             resp = self.client.get(reverse("payments:pay_order", args=[order.number]))
         initiate.assert_not_called()  # no second charge
         self.assertRedirects(resp, order.get_absolute_url(), fetch_redirect_response=False)
@@ -267,16 +273,16 @@ class PaySwitchTests(MarketplaceTestCase):
     def test_someone_elses_transaction_is_not_found(self):
         order, payment = self.place_online_order()
         self.client.force_login(self.vendor_a)
-        with mock.patch("payments.payswitch.status") as status:
-            resp = self.client.get(reverse("payments:payswitch_return"), {"transaction_id": payment.reference})
+        with mock.patch("payments.paystack.verify") as status:
+            resp = self.client.get(reverse("payments:paystack_return"), {"reference": payment.reference})
         self.assertEqual(resp.status_code, 404)
         status.assert_not_called()
 
-    def test_payswitch_unreachable_keeps_waiting(self):
+    def test_paystack_unreachable_keeps_waiting(self):
         order, payment = self.place_online_order()
-        with mock.patch("payments.payswitch.status", side_effect=payswitch.PaySwitchError("down")), \
+        with mock.patch("payments.paystack.verify", side_effect=paystack.PaystackError("down")), \
                 self.assertLogs("payments.views", level="WARNING"):
-            resp = self.client.get(reverse("payments:payswitch_return"), {"transaction_id": payment.reference})
+            resp = self.client.get(reverse("payments:paystack_return"), {"reference": payment.reference})
         self.assertRedirects(resp, order.get_absolute_url())
         payment.refresh_from_db()
         self.assertEqual(payment.status, Payment.Status.INITIALIZED)
@@ -284,7 +290,7 @@ class PaySwitchTests(MarketplaceTestCase):
     def test_initiate_failure_shows_message(self):
         self.client.force_login(self.shopper)
         self.add(self.pa)
-        with mock.patch("payments.payswitch.initiate", side_effect=payswitch.PaySwitchError("Merchant not active")):
+        with mock.patch("payments.paystack.initialize", side_effect=paystack.PaystackError("Merchant not active")):
             resp = self.checkout(method="online")
             resp = self.client.get(resp["Location"], follow=True)
         self.assertContains(resp, "Merchant not active")
@@ -293,73 +299,111 @@ class PaySwitchTests(MarketplaceTestCase):
     def test_check_payments_command(self):
         order, payment = self.place_online_order()
         Payment.objects.filter(pk=payment.pk).update(created_at=timezone.now() - timedelta(minutes=20))
-        with mock.patch("payments.payswitch.status", return_value=approved(payment)):
+        with mock.patch("payments.paystack.verify", return_value=approved(payment)):
             call_command("check_payments", stdout=StringIO())
         order.refresh_from_db()
         self.assertTrue(order.is_paid)
 
         Payment.objects.filter(pk=payment.pk).update(status=Payment.Status.INITIALIZED,
                                                      created_at=timezone.now() - timedelta(days=3))
-        with mock.patch("payments.payswitch.status") as status:
+        with mock.patch("payments.paystack.verify") as status:
             call_command("check_payments", stdout=StringIO())
         status.assert_not_called()
         self.assertEqual(Payment.objects.get(pk=payment.pk).status, Payment.Status.ABANDONED)
 
 
-@override_settings(**PAYSWITCH)
-class PaySwitchClientTests(TestCase):
-    def test_amount_and_transaction_id_format(self):
-        self.assertEqual(payswitch.format_amount(Decimal("120.5")), "000000012050")
-        self.assertEqual(payswitch.format_amount(Decimal("1")), "000000000100")
-        with self.assertRaises(payswitch.PaySwitchError):
-            payswitch.format_amount(Decimal("0"))
-        tid = payswitch.new_transaction_id()
-        self.assertTrue(tid.isdigit() and len(tid) == 12)
+    def test_wrong_currency_is_not_accepted(self):
+        order, payment = self.place_online_order()
+        self.come_back(payment, approved(payment, currency="NGN"))
+        order.refresh_from_db()
+        self.assertFalse(order.is_paid)
 
-    def test_reading_amounts(self):
-        self.assertEqual(payswitch.parse_amount("000000012050"), Decimal("120.50"))
-        self.assertEqual(payswitch.parse_amount("120.50"), Decimal("120.50"))
-        self.assertEqual(payswitch.parse_amount(120.5), Decimal("120.50"))
-        self.assertIsNone(payswitch.parse_amount(12050))  # pesewas or cedis? don't guess
-        self.assertIsNone(payswitch.parse_amount(None))
+    def webhook(self, body, secret="sk_test_123"):
+        raw = json.dumps(body).encode()
+        sig = hmac.new(secret.encode(), raw, hashlib.sha512).hexdigest()
+        return self.client.post(reverse("payments:paystack_webhook"), raw, content_type="application/json",
+                                HTTP_X_PAYSTACK_SIGNATURE=sig)
+
+    def test_webhook_confirms_with_paystack(self):
+        order, payment = self.place_online_order()
+        self.client.logout()
+        event = {"event": "charge.success", "data": {"reference": payment.reference, "status": "success"}}
+        with mock.patch("payments.paystack.verify", return_value=approved(payment)) as verify:
+            self.assertEqual(self.webhook(event).status_code, 200)
+        verify.assert_called_once_with(payment.reference)
+        order.refresh_from_db()
+        self.assertTrue(order.is_paid)
+
+    def test_webhook_with_bad_signature_is_refused(self):
+        order, payment = self.place_online_order()
+        event = {"event": "charge.success", "data": {"reference": payment.reference}}
+        with mock.patch("payments.paystack.verify") as verify:
+            self.assertEqual(self.webhook(event, secret="wrong").status_code, 401)
+            resp = self.client.post(reverse("payments:paystack_webhook"), json.dumps(event),
+                                    content_type="application/json")
+            self.assertEqual(resp.status_code, 401)
+        verify.assert_not_called()
+        order.refresh_from_db()
+        self.assertFalse(order.is_paid)
+
+    def test_webhook_says_paid_but_paystack_does_not(self):
+        order, payment = self.place_online_order()
+        event = {"event": "charge.success", "data": {"reference": payment.reference}}
+        with mock.patch("payments.paystack.verify", return_value=reply(payment, "abandoned")):
+            self.webhook(event)
+        order.refresh_from_db()
+        self.assertFalse(order.is_paid)
+
+
+@override_settings(**PAYSTACK)
+class PaystackClientTests(TestCase):
+    def test_amount_and_reference(self):
+        self.assertEqual(paystack.to_minor(Decimal("120.5")), 12050)
+        self.assertEqual(paystack.to_minor(Decimal("1")), 100)
+        with self.assertRaises(paystack.PaystackError):
+            paystack.to_minor(Decimal("0"))
+        self.assertNotEqual(paystack.new_reference(), paystack.new_reference())
 
     def test_interpret(self):
-        self.assertEqual(payswitch.interpret({"code": "000", "status": "approved"}, "1")["state"], payswitch.SUCCESS)
-        self.assertEqual(payswitch.interpret({"code": "100", "status": "declined"}, "1")["state"], payswitch.FAILED)
-        self.assertEqual(payswitch.interpret({"code": "111", "status": "pending"}, "1")["state"], payswitch.PENDING)
-        self.assertEqual(payswitch.interpret({}, "1")["state"], payswitch.PENDING)
-        other = {"code": "000", "status": "approved", "transaction_id": "999999999999"}
-        self.assertEqual(payswitch.interpret(other, "123456789012")["state"], payswitch.PENDING)
+        ok = {"data": {"status": "success", "reference": "R1", "amount": 12050, "currency": "GHS", "channel": "card"}}
+        result = paystack.interpret(ok, "R1")
+        self.assertEqual((result["state"], result["amount"], result["channel"]),
+                         (paystack.SUCCESS, Decimal("120.50"), "card"))
+        self.assertEqual(paystack.interpret({"data": {"status": "failed", "reference": "R1"}}, "R1")["state"],
+                         paystack.FAILED)
+        self.assertEqual(paystack.interpret({"data": {"status": "abandoned", "reference": "R1"}}, "R1")["state"],
+                         paystack.PENDING)
+        self.assertEqual(paystack.interpret({}, "R1")["state"], paystack.PENDING)
+        self.assertEqual(paystack.interpret(ok, "R2")["state"], paystack.PENDING)  # about another transaction
+        self.assertIsNone(paystack.interpret({"data": {**ok["data"], "amount": "12050"}}, "R1")["amount"])
 
-    def test_initiate_request(self):
-        reply = mock.Mock(ok=True, status_code=200)
-        reply.json.return_value = {"status": "success", "code": 200, "token": "t", "checkout_url": CHECKOUT_URL}
-        with mock.patch("payments.payswitch.requests.post", return_value=reply) as post:
-            url = payswitch.initiate(transaction_id="123456789012", amount=Decimal("65"), description="Parcel",
-                                     email="a@x.com", redirect_url="https://shop.test/payments/payswitch/return/")
+    def test_initialize_request(self):
+        resp = mock.Mock(ok=True, status_code=200)
+        resp.json.return_value = {"status": True, "data": {"authorization_url": CHECKOUT_URL, "reference": "R1"}}
+        with mock.patch("payments.paystack.requests.post", return_value=resp) as post:
+            url = paystack.initialize(reference="R1", amount=Decimal("65"), description="Parcel",
+                                      email="a@x.com", callback_url="https://shop.test/payments/paystack/return/")
         self.assertEqual(url, CHECKOUT_URL)
         (address,), kwargs = post.call_args
-        self.assertEqual(address, payswitch.TEST_INITIATE_URL)
-        self.assertEqual(kwargs["json"]["amount"], "000000006500")
-        self.assertEqual(kwargs["json"]["merchant_id"], "TTM-00000001")
-        self.assertEqual(kwargs["headers"]["Authorization"], "Basic " + base64.b64encode(b"wanzam:key-123").decode())
+        self.assertEqual(address, "https://api.paystack.co/transaction/initialize")
+        self.assertEqual((kwargs["json"]["amount"], kwargs["json"]["currency"], kwargs["json"]["reference"]),
+                         (6500, "GHS", "R1"))
+        self.assertEqual(kwargs["headers"]["Authorization"], "Bearer sk_test_123")
 
-    def test_initiate_refused(self):
-        reply = mock.Mock(ok=False, status_code=400)
-        reply.json.return_value = {"code": 999, "status": "error", "reason": {"merchant_id": "Invalid merchant"}}
-        with mock.patch("payments.payswitch.requests.post", return_value=reply), \
-                self.assertLogs("payments.payswitch", level="WARNING"), \
-                self.assertRaisesMessage(payswitch.PaySwitchError, "Invalid merchant"):
-            payswitch.initiate(transaction_id="1", amount=Decimal("1"), description="x", email="a@x.com", redirect_url="/")
+    def test_initialize_refused(self):
+        resp = mock.Mock(ok=False, status_code=401)
+        resp.json.return_value = {"status": False, "message": "Invalid key"}
+        with mock.patch("payments.paystack.requests.post", return_value=resp), \
+                self.assertLogs("payments.paystack", level="WARNING"), \
+                self.assertRaisesMessage(paystack.PaystackError, "Invalid key"):
+            paystack.initialize(reference="R1", amount=Decimal("1"), description="x", email="a@x.com", callback_url="/")
 
-    @override_settings(PAYSWITCH_TEST_MODE=False)
-    def test_live_status_address(self):
-        reply = mock.Mock(ok=True, status_code=200)
-        reply.json.return_value = {"code": "000"}
-        with mock.patch("payments.payswitch.requests.get", return_value=reply) as get:
-            payswitch.status("123456789012")
-        self.assertEqual(get.call_args.args[0], "https://prod.theteller.net/v1.1/users/transactions/123456789012/status")
-        self.assertEqual(get.call_args.kwargs["headers"]["Merchant-Id"], "TTM-00000001")
+    def test_verify_address(self):
+        resp = mock.Mock(ok=True, status_code=200)
+        resp.json.return_value = {"status": True, "data": {}}
+        with mock.patch("payments.paystack.requests.get", return_value=resp) as get:
+            paystack.verify("BM123")
+        self.assertEqual(get.call_args.args[0], "https://api.paystack.co/transaction/verify/BM123")
 
 
 @override_settings(ORDER_NOTIFICATION_EMAILS=["team@wanzam.com"], SITE_URL="https://shop.test")
@@ -436,11 +480,11 @@ class EmailNotificationTests(MarketplaceTestCase):
         order = Order.objects.get()
         self.assertRedirects(resp, order.get_absolute_url())
 
-    @override_settings(**PAYSWITCH)
+    @override_settings(**PAYSTACK)
     def test_online_payment_emails_only_after_payment_and_only_once(self):
         self.client.force_login(self.shopper)
         self.add(self.pa)
-        with mock.patch("payments.payswitch.initiate", return_value=CHECKOUT_URL), \
+        with mock.patch("payments.paystack.initialize", return_value=CHECKOUT_URL), \
                 self.captureOnCommitCallbacks(execute=True):
             self.checkout(method="online")
             self.client.get(reverse("payments:pay_order", args=[Order.objects.get().number]))
@@ -448,9 +492,9 @@ class EmailNotificationTests(MarketplaceTestCase):
 
         payment = Payment.objects.get()
         for _ in range(2):  # e.g. the return page and the scheduled check both confirm it
-            with mock.patch("payments.payswitch.status", return_value=approved(payment)), \
+            with mock.patch("payments.paystack.verify", return_value=approved(payment)), \
                     self.captureOnCommitCallbacks(execute=True):
-                self.client.get(reverse("payments:payswitch_return"), {"transaction_id": payment.reference})
+                self.client.get(reverse("payments:paystack_return"), {"reference": payment.reference})
         customer = self.mail_to("c@x.com")
         self.assertEqual(len(customer), 1)
         self.assertIn("Payment received", customer[0].subject)

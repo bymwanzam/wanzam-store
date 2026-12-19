@@ -32,6 +32,8 @@ class User(AbstractUser):
     username = None
     email = models.EmailField("email address", unique=True)
     phone = models.CharField(max_length=30, blank=True)
+    google_id = models.CharField(max_length=64, null=True, blank=True, unique=True, editable=False,
+                                 help_text="Set when the person signs in with Google.")
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []

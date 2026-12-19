@@ -12,8 +12,8 @@
   <div class="card" style="border-color:var(--orange);background:var(--soft)">
     <strong>Payment needed.</strong> Your order is reserved. Complete the payment to confirm it.
     <a class="btn btn-brand btn-sm" style="margin-left:.6rem" href="{% url 'payments:pay_order' order.number %}">Pay {{ order.total|money }} now</a>
-    {% with last=order.payments.first %}{% if last.status == "initialized" and last.provider == "payswitch" %}
-    <a class="btn btn-ghost btn-sm" style="margin-left:.3rem" href="{% url 'payments:payswitch_return' %}?transaction_id={{ last.reference }}">Check payment</a>
+    {% with last=order.payments.first %}{% if last.status == "initialized" and last.provider == "paystack" %}
+    <a class="btn btn-ghost btn-sm" style="margin-left:.3rem" href="{% url 'payments:paystack_return' %}?reference={{ last.reference }}">Check payment</a>
     <span class="small muted" style="display:block;margin-top:.4rem">Already approved it on your phone? Check before paying again.</span>
     {% endif %}{% endwith %}
   </div>

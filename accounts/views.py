@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 from django.contrib import messages
 from django.contrib.auth import login
 from django.http import JsonResponse
@@ -12,8 +14,9 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from core.middleware import end_idle_session
 from core.models import SiteSettings
 
-from . import ratelimit as rl
+from . import google, ratelimit as rl
 from .forms import LoginForm, ProfileForm, ResetForm, SignUpForm
+from .models import User
 
 
 class ResetPasswordView(PasswordResetView):
@@ -125,3 +128,58 @@ def _overview(user):
         "parcels_moving": parcels.filter(status__in=moving).count(),
         "recent_parcels": parcels.filter(status__in=moving + [P.AWAITING_PAYMENT])[:3],
     }
+
+
+def _safe_next(request, url):
+    if url and url_has_allowed_host_and_scheme(url, allowed_hosts={request.get_host()},
+                                                require_https=request.is_secure()):
+        return url
+    return ""
+
+
+def google_start(request):
+    """Send the visitor to Google to choose an account."""
+    if not google.configured():
+        return redirect("accounts:login")
+    if request.user.is_authenticated:
+        return redirect("core:home")
+    # Google returns to SITE_URL. Start on that same host (e.g. not www.) so the session holding
+    # the state is the one the callback sees; otherwise the first try says the link has expired.
+    site_host = urlsplit(settings.SITE_URL).netloc
+    if site_host and request.get_host() != site_host:
+        return redirect(settings.SITE_URL + request.get_full_path())
+    return redirect(google.start(request.session, _safe_next(request, request.GET.get("next", ""))))
+
+
+def google_callback(request):
+    """Google sends the visitor back here. Sign in the matching account, or create one."""
+    if not google.configured():
+        return redirect("accounts:login")
+    try:
+        info = google.finish(request.session, state=request.GET.get("state", ""), code=request.GET.get("code", ""))
+    except google.GoogleError as exc:
+        messages.error(request, str(exc))
+        return redirect("accounts:login")
+
+    user = User.objects.filter(google_id=info["sub"]).first()
+    created = False
+    if user is None:
+        user = User.objects.filter(email__iexact=info["email"]).first()
+        if user is None:
+            user = User.objects.create_user(email=info["email"], password=None,
+                                            first_name=info["first_name"], last_name=info["last_name"])
+            created = True
+        elif user.google_id:  # this email's account is already linked to a different Google account
+            messages.error(request, "That email's account is linked to another Google account. "
+                                    "Sign in with your password instead.")
+            return redirect("accounts:login")
+        user.google_id = info["sub"]
+        user.save(update_fields=["google_id"])
+    if not user.is_active:
+        messages.error(request, "This account has been switched off. Contact us if you think that's a mistake.")
+        return redirect("accounts:login")
+
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    if created:
+        messages.success(request, f"Welcome to {SiteSettings.name()}, {user.first_name or user.email}!")
+    return redirect(_safe_next(request, info["next"]) or "core:home")

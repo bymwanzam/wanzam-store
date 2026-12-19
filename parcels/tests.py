@@ -18,8 +18,8 @@ from . import services
 from .models import Hub, Parcel, Rider
 from .pricing import quote
 
-PAYSWITCH = {"PAYSWITCH_MERCHANT_ID": "TTM-00000001", "PAYSWITCH_API_USER": "wanzam", "PAYSWITCH_API_KEY": "key-123"}
-CHECKOUT_URL = "https://test.theteller.net/checkout/checkout/abc123"
+PAYSTACK = {"PAYSTACK_SECRET_KEY": "sk_test_123"}
+CHECKOUT_URL = "https://checkout.paystack.com/abc123"
 S = Parcel.Status
 
 
@@ -36,7 +36,7 @@ def booking_data(**overrides):
 
 
 @override_settings(SMS_BACKEND="locmem", SITE_URL="https://shop.test", PARCEL_PICKUP_FEE="10.00",
-                   PARCEL_INSURANCE_PERCENT="1.5", PARCEL_INSURANCE_MIN_FEE="5.00", PAYSWITCH_MERCHANT_ID="")  # no online payments unless a test turns them on
+                   PARCEL_INSURANCE_PERCENT="1.5", PARCEL_INSURANCE_MIN_FEE="5.00", PAYSTACK_SECRET_KEY="")  # no online payments unless a test turns them on
 class ParcelTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -154,9 +154,9 @@ class BookingTests(ParcelTestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertIn(reverse("accounts:login"), resp["Location"])
 
-    @override_settings(**PAYSWITCH)
+    @override_settings(**PAYSTACK)
     def test_online_payment_books_the_parcel_once(self):
-        with mock.patch("payments.payswitch.initiate", return_value=CHECKOUT_URL):
+        with mock.patch("payments.paystack.initialize", return_value=CHECKOUT_URL):
             resp = self.book(payment_method="online")
             parcel = Parcel.objects.get()
             self.assertRedirects(resp, reverse("parcels:pay", args=[parcel.tracking_number]), fetch_redirect_response=False)
@@ -168,26 +168,26 @@ class BookingTests(ParcelTestCase):
         payment = Payment.objects.get()
         self.assertEqual((payment.parcel, payment.order, payment.amount), (parcel, None, Decimal("65.00")))
         self.assertContains(self.client.get(parcel.get_absolute_url()), "Check payment")
-        reply = {"code": "000", "status": "approved", "transaction_id": payment.reference, "amount": "000000006500"}
+        reply = {"status": True, "data": {"status": "success", "reference": payment.reference, "amount": 6500, "currency": "GHS"}}
         for _ in range(2):  # return page, then the scheduled check
-            with mock.patch("payments.payswitch.status", return_value=reply), self.captureOnCommitCallbacks(execute=True):
-                resp = self.client.get(reverse("payments:payswitch_return"), {"transaction_id": payment.reference})
+            with mock.patch("payments.paystack.verify", return_value=reply), self.captureOnCommitCallbacks(execute=True):
+                resp = self.client.get(reverse("payments:paystack_return"), {"reference": payment.reference})
             self.assertRedirects(resp, parcel.get_absolute_url())
         parcel.refresh_from_db()
         self.assertEqual((parcel.status, parcel.payment_status), (S.BOOKED, Parcel.PaymentStatus.PAID))
         self.assertEqual(len(self.texts_to("233240000001")), 1)
         self.assertFalse(parcel.can_cancel)  # paid online: staff handle refunds
 
-    @override_settings(**PAYSWITCH)
+    @override_settings(**PAYSTACK)
     def test_wrong_amount_does_not_book(self):
-        with mock.patch("payments.payswitch.initiate", return_value=CHECKOUT_URL):
+        with mock.patch("payments.paystack.initialize", return_value=CHECKOUT_URL):
             self.book(payment_method="online")
             parcel = Parcel.objects.get()
             self.client.get(reverse("parcels:pay", args=[parcel.tracking_number]))
         payment = Payment.objects.get()
-        reply = {"code": "000", "status": "approved", "amount": "000000000100"}
-        with mock.patch("payments.payswitch.status", return_value=reply):
-            self.client.get(reverse("payments:payswitch_return"), {"transaction_id": payment.reference})
+        reply = {"status": True, "data": {"status": "success", "reference": payment.reference, "amount": 100, "currency": "GHS"}}
+        with mock.patch("payments.paystack.verify", return_value=reply):
+            self.client.get(reverse("payments:paystack_return"), {"reference": payment.reference})
         parcel.refresh_from_db()
         self.assertEqual(parcel.status, S.AWAITING_PAYMENT)
 

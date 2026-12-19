@@ -2,7 +2,7 @@ from django.db import models
 
 
 class Payment(models.Model):
-    """One online payment attempt (a PaySwitch transaction) for a shop order or a parcel."""
+    """One online payment attempt (a Paystack transaction) for a shop order or a parcel."""
 
     class Status(models.TextChoices):
         INITIALIZED = "initialized", "Started"
@@ -12,8 +12,8 @@ class Payment(models.Model):
 
     order = models.ForeignKey("orders.Order", null=True, blank=True, on_delete=models.CASCADE, related_name="payments")
     parcel = models.ForeignKey("parcels.Parcel", null=True, blank=True, on_delete=models.CASCADE, related_name="payments")
-    provider = models.CharField(max_length=20, default="payswitch")
-    reference = models.CharField(max_length=60, unique=True, help_text="The PaySwitch transaction id.")
+    provider = models.CharField(max_length=20, default="paystack")
+    reference = models.CharField(max_length=60, unique=True, help_text="The Paystack transaction reference.")
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     currency = models.CharField(max_length=3)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.INITIALIZED)

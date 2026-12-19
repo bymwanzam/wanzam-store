@@ -4,7 +4,7 @@ from django import forms
 from django.conf import settings
 
 from core.sms import validate_phone
-from payments.payswitch import configured as payswitch_configured
+from payments.paystack import configured as paystack_configured
 from orders.forms import GHANA_REGIONS
 from stores.forms import _check_image
 
@@ -16,7 +16,7 @@ REGION_CHOICES = [(r, r or "Select region") for r in GHANA_REGIONS]
 def payment_choices(business=None):
     M = Parcel.PaymentMethod
     choices = [(M.CASH_SENDER, M.CASH_SENDER.label), (M.CASH_RECEIVER, M.CASH_RECEIVER.label)]
-    if payswitch_configured():
+    if paystack_configured():
         choices.insert(0, (M.ONLINE, M.ONLINE.label))
     if business is not None:
         choices.insert(0, (M.INVOICE, f"Bill {business.name} (monthly invoice)"))

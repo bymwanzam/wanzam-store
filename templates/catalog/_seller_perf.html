@@ -1,0 +1,15 @@
+{# Seller performance list. Needs: seller. #}
+<h3 class="sx-perf-head">Seller Performance
+  <span class="sx-info" tabindex="0" aria-label="How this is worked out">i
+    <span class="sx-info-tip" role="tooltip">Worked out from the seller's orders and reviews. Seller Score is the share of orders delivered rather than cancelled by the seller. Ratings appear once there are enough orders or reviews to be fair.</span>
+  </span>
+</h3>
+{% if seller.rows %}
+<ul class="sx-perf">
+  {% for label, grade, tone, detail in seller.rows %}
+  <li class="{{ tone }}" title="{{ detail }}"><span class="dot" aria-hidden="true">{% if tone == "good" %}★{% elif tone == "ok" %}✓{% else %}✕{% endif %}</span><span class="sx-perf-label">{{ label }}:</span> <strong>{{ grade }}</strong></li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="sx-side-note">Not enough orders yet to rate this seller.</p>
+{% endif %}

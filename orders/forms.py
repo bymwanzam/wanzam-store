@@ -1,14 +1,14 @@
 from django import forms
 
 from core.sms import validate_phone
-from payments.payswitch import configured as payswitch_configured
+from payments.paystack import configured as paystack_configured
 
 from .models import GHANA_REGIONS, Order  # noqa: F401 (GHANA_REGIONS is imported from here by parcels)
 
 
 def payment_choices():
     choices = [(Order.PaymentMethod.COD, Order.PaymentMethod.COD.label)]
-    if payswitch_configured():
+    if paystack_configured():
         choices.append((Order.PaymentMethod.ONLINE, Order.PaymentMethod.ONLINE.label))
     return choices
 

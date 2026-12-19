@@ -602,3 +602,8 @@ a.vx-line-img:hover img { transform: scale(1.06); }
 .options-table td { vertical-align: top; }
 .auth-legal { margin: 12px 0 0; font-size: .8rem; color: var(--vx-muted, #6b7079); text-align: center; }
 .auth-legal a { color: var(--pink, #ec407a); font-weight: 600; }
+
+/* Sign in with Google */
+.app-shell .auth-google { display: flex; align-items: center; justify-content: center; gap: 10px; padding: .85em 1.2em; border-radius: 12px; background: var(--vx-surface); font-weight: 650; }
+.app-shell .auth-google:hover { border-color: #4285f4; color: inherit; }
+.app-shell .auth-google + .auth-divider { margin-top: 18px; }

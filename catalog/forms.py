@@ -89,5 +89,6 @@ class ReviewForm(forms.ModelForm):
 
     class Meta:
         model = Review
-        fields = ["rating", "comment"]
-        widgets = {"comment": forms.Textarea(attrs={"rows": 3, "placeholder": "What did you like or dislike?"})}
+        fields = ["rating", "title", "comment"]
+        widgets = {"title": forms.TextInput(attrs={"placeholder": "Sum it up, e.g. \"Works well\" (optional)"}),
+                   "comment": forms.Textarea(attrs={"rows": 3, "placeholder": "What did you like or dislike?"})}

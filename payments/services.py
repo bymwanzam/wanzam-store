@@ -11,25 +11,25 @@ from orders import notifications
 from orders.models import Order
 from parcels import services as parcel_services
 
-from . import payswitch
+from . import paystack
 from .models import Payment
 
 log = logging.getLogger(__name__)
 
-PROVIDER = "payswitch"
+PROVIDER = "paystack"
 RECHECK_WINDOW = timedelta(hours=48)
 
 
 def online_payments_enabled() -> bool:
-    return payswitch.configured()
+    return paystack.configured()
 
 
 def start_checkout(request, *, order=None, parcel=None) -> str:
-    """Record a payment attempt and return the PaySwitch page to send the customer to."""
+    """Record a payment attempt and return the Paystack page to send the customer to."""
     target = order or parcel
-    reference = payswitch.new_transaction_id()
+    reference = paystack.new_reference()
     while Payment.objects.filter(reference=reference).exists():
-        reference = payswitch.new_transaction_id()
+        reference = paystack.new_reference()
     payment = Payment.objects.create(
         order=order, parcel=parcel, provider=PROVIDER, reference=reference,
         amount=target.total, currency=settings.CURRENCY,
@@ -40,11 +40,11 @@ def start_checkout(request, *, order=None, parcel=None) -> str:
         description = f"{SiteSettings.name()} parcel {parcel.tracking_number}"
         email = parcel.sender_email or request.user.email
     try:
-        return payswitch.initiate(
-            transaction_id=reference, amount=payment.amount, description=description, email=email,
-            redirect_url=request.build_absolute_uri(reverse("payments:payswitch_return")),
+        return paystack.initialize(
+            reference=reference, amount=payment.amount, description=description, email=email,
+            callback_url=request.build_absolute_uri(reverse("payments:paystack_return")),
         )
-    except payswitch.PaySwitchError as exc:
+    except paystack.PaystackError as exc:
         payment.status = Payment.Status.FAILED
         payment.raw_response = {"error": str(exc)}
         payment.save(update_fields=["status", "raw_response", "updated_at"])
@@ -52,9 +52,9 @@ def start_checkout(request, *, order=None, parcel=None) -> str:
 
 
 def check(payment: Payment) -> Payment:
-    """Ask PaySwitch about one payment and apply the answer. May raise PaySwitchError."""
-    data = payswitch.status(payment.reference)
-    return apply_result(payment.pk, payswitch.interpret(data, payment.reference), data)
+    """Ask Paystack about one payment and apply the answer. May raise PaystackError."""
+    data = paystack.verify(payment.reference)
+    return apply_result(payment.pk, paystack.interpret(data, payment.reference), data)
 
 
 def check_recent(target) -> bool:
@@ -66,16 +66,16 @@ def check_recent(target) -> bool:
         try:
             if check(payment).status == Payment.Status.SUCCESS:
                 return True
-        except payswitch.PaySwitchError:
+        except paystack.PaystackError:
             continue
     return False
 
 
 @transaction.atomic
 def apply_result(payment_id, result: dict, raw: dict) -> Payment:
-    """Record what PaySwitch said and mark the order or parcel paid only if it truly matches.
+    """Record what Paystack said and mark the order or parcel paid only if it truly matches.
 
-    `result` must come from PaySwitch's status endpoint, never from the browser. Safe to call
+    `result` must come from Paystack's verify endpoint, never from the browser. Safe to call
     more than once: a confirmed payment is never changed again and messages go out once.
     """
     payment = Payment.objects.select_for_update().select_related("order", "parcel").get(pk=payment_id)
@@ -87,11 +87,11 @@ def apply_result(payment_id, result: dict, raw: dict) -> Payment:
     target = payment.target
     state = result["state"]
 
-    if state == payswitch.SUCCESS:
+    if state == paystack.SUCCESS:
         paid = result.get("amount")
-        if payment.amount != target.total or (paid is not None and paid != payment.amount):
+        if payment.amount != target.total or paid != payment.amount:
             # Paid, but not what we asked for: keep for staff review, don't mark paid.
-            log.warning("Payment %s amount mismatch: asked %s, PaySwitch reports %s, due %s",
+            log.warning("Payment %s amount mismatch: asked %s, Paystack reports %s, due %s",
                         payment.reference, payment.amount, paid, target.total)
             payment.status = Payment.Status.FAILED
         else:
@@ -100,7 +100,7 @@ def apply_result(payment_id, result: dict, raw: dict) -> Payment:
                 parcel_services.mark_paid(payment.parcel)  # sends messages only the first time
             elif payment.order.mark_paid():
                 notifications.order_paid(payment.order)
-    elif state == payswitch.FAILED:
+    elif state == paystack.FAILED:
         payment.status = Payment.Status.FAILED
         if payment.order_id and not payment.order.is_paid:
             payment.order.payment_status = Order.PaymentStatus.FAILED

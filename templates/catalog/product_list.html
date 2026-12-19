@@ -13,9 +13,13 @@
     </div>
     <dl class="sx-hero-stats">
       <div><dt>Products</dt><dd>{{ store_product_count }}</dd></div>
-      {% if store.city %}<div><dt>Based in</dt><dd>{{ store.city }}</dd></div>{% endif %}
       <div><dt>Selling since</dt><dd>{{ store.created_at|date:"M Y" }}</dd></div>
+      <div><dt>Followers</dt><dd>{{ followers }}</dd></div>
     </dl>
+    <div class="sx-hero-actions">
+      {% if not own_store %}<form method="post" action="{% url 'catalog:store_follow' store.slug %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="sx-follow{% if following %} is-on{% endif %}" type="submit" aria-pressed="{{ following|yesno:'true,false' }}">{% if following %}Following{% else %}Follow{% endif %}</button></form>{% endif %}
+      <a class="btn sx-btn-white" href="{% url 'catalog:store_profile' store.slug %}">Seller profile</a>
+    </div>
   </section>
   {% if store.description %}<details class="sx-card sx-about"><summary>About {{ store.name }}</summary><div class="prose">{{ store.description|linebreaks }}</div></details>{% endif %}
   {% else %}

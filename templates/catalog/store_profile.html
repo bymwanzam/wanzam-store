@@ -1,0 +1,81 @@
+{% extends "base.html" %}{% load shop %}
+{% block title %}{{ store.name }} seller profile · {{ SITE_NAME }}{% endblock %}
+{% block description %}{{ store.name }} on {{ SITE_NAME }}: seller score, performance and customer reviews.{% endblock %}
+{% block body_class %}catalog{% endblock %}
+{% block content %}
+<div class="container sx-profile">
+  <div class="sx-profile-top">
+    <a class="sx-back" href="{{ store.get_absolute_url }}" aria-label="Back to {{ store.name }}">←</a>
+    <h1>Seller Profile</h1>
+  </div>
+
+  <section class="sx-card sx-profile-head">
+    <div class="sx-profile-id">
+      <span class="avatar">{% if store.logo %}<img src="{{ store.logo.url }}" alt="">{% else %}{{ store.initials }}{% endif %}</span>
+      <div>
+        <h2>{{ store.name }}</h2>
+        {% if seller.score is not None %}<p><strong>{{ seller.score }}%</strong> Seller Score</p>{% else %}<p class="muted">New seller</p>{% endif %}
+      </div>
+    </div>
+    <div class="sx-profile-follow">
+      <span><strong>{{ followers }}</strong> Follower{{ followers|pluralize }}</span>
+      {% if not own_store %}
+      <form method="post" action="{% url 'catalog:store_follow' store.slug %}">{% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button class="sx-follow sx-follow-sm{% if following %} is-on{% endif %}" type="submit" aria-pressed="{{ following|yesno:'true,false' }}">{% if following %}Following{% else %}Follow{% endif %}</button>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+
+  <div class="sx-profile-grid">
+    <section class="sx-card sx-side-card">
+      <h2 class="sx-side-head">Seller Information</h2>
+      <div class="sx-side-body sx-profile-facts">
+        <p>Selling on {{ SITE_NAME }}: <strong>{{ selling_for }}</strong></p>
+        <p>Successful Sales: <strong>{{ sales }}</strong></p>
+        <p><a href="{{ store.get_absolute_url }}">See all products from {{ store.name }} →</a></p>
+      </div>
+    </section>
+    <section class="sx-card sx-side-card">
+      <div class="sx-side-body">{% include "catalog/_seller_perf.html" %}</div>
+    </section>
+  </div>
+
+  <section class="sx-card sx-side-card" id="reviews">
+    <h2 class="sx-side-head">Customer Reviews ({{ review_count }})</h2>
+    {% for r in page %}
+    <article class="sx-preview">
+      <div class="sx-preview-product">
+        {% if r.product.image %}<img src="{{ r.product.image.url }}" alt="" loading="lazy">{% else %}<span class="sx-preview-ph"></span>{% endif %}
+        <div>
+          {% if r.product.is_active %}<a href="{{ r.product.get_absolute_url }}">{{ r.product.name }}</a>{% else %}<span>{{ r.product.name }}</span>{% endif %}
+          {% include "partials/stars.html" with value=r.rating %}
+        </div>
+      </div>
+      {% if r.title %}<h3>{{ r.title }}</h3>{% endif %}
+      {% if r.comment %}<p>{{ r.comment }}</p>{% endif %}
+      <footer>
+        <span class="muted">{{ r.created_at|date:"d-m-Y" }} &nbsp;by {{ r.user.first_name|default:"Customer" }}{% if r.user.last_name %} {{ r.user.last_name|first|upper }}.{% endif %}</span>
+        {% if r.verified %}<span class="sx-verified">✓ Verified Purchase</span>{% endif %}
+      </footer>
+    </article>
+    {% empty %}
+    <p class="sx-side-body muted" style="margin:0">No reviews yet.</p>
+    {% endfor %}
+  </section>
+
+  {% if page.paginator.num_pages > 1 %}
+  <nav class="sx-pager" aria-label="Review pages">
+    {% if page.has_previous %}<a href="?page=1#reviews" aria-label="First page">|‹</a><a href="?page={{ page.previous_page_number }}#reviews" aria-label="Previous page">‹</a>
+    {% else %}<span aria-hidden="true">|‹</span><span aria-hidden="true">‹</span>{% endif %}
+    {% for n in page.paginator.page_range %}
+      {% if n == page.number %}<span class="is-current" aria-current="page">{{ n }}</span>
+      {% elif n >= page.number|add:-2 and n <= page.number|add:2 %}<a href="?page={{ n }}#reviews">{{ n }}</a>{% endif %}
+    {% endfor %}
+    {% if page.has_next %}<a href="?page={{ page.next_page_number }}#reviews" aria-label="Next page">›</a><a href="?page={{ page.paginator.num_pages }}#reviews" aria-label="Last page">›|</a>
+    {% else %}<span aria-hidden="true">›</span><span aria-hidden="true">›|</span>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}

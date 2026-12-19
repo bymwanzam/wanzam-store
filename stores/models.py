@@ -116,3 +116,18 @@ class Payout(models.Model):
 
     def get_absolute_url(self):
         return reverse("stores:payout_detail", args=[self.pk])
+
+
+class StoreFollow(models.Model):
+    """A customer following a store (shown as the store's follower count)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="followed_stores")
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="followers")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["user", "store"], name="one_follow_per_store")]
+
+    def __str__(self):
+        return f"{self.user} follows {self.store}"

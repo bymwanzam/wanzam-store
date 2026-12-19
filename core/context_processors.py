@@ -16,6 +16,16 @@ def _live_chat(request, site_settings):
     return {"src": f"https://embed.tawk.to/{property_id}/{widget_id}", "closes_in_ms": seconds * 1000}
 
 
+def _site_chat(request, site_settings, live_chat):
+    """Our own chat window: on unless switched off, a tawk.to link is set, or the visitor is staff."""
+    user = getattr(request, "user", None)
+    if not site_settings.site_chat or site_settings.live_chat_link or (user is not None and user.is_staff):
+        return None
+    session = getattr(request, "session", None)
+    return {"started": bool(session and session.get("chat_token"))
+                       or bool(user and user.is_authenticated and user.chats.filter(status="open").exists())}
+
+
 def site(request):
     site_settings, phones = SiteSettings.load()
     return {
@@ -24,7 +34,8 @@ def site(request):
         "contact_phones": phones,
         "CURRENCY_SYMBOL": settings.CURRENCY_SYMBOL,
         "FREE_SHIPPING_OVER": settings.FREE_SHIPPING_OVER,
-        "live_chat": _live_chat(request, site_settings),
+        "live_chat": (live := _live_chat(request, site_settings)),
+        "site_chat": _site_chat(request, site_settings, live),
         "IDLE_WARNING_SECONDS": settings.IDLE_WARNING_SECONDS,
         "IDLE_LOGOUT_SECONDS": settings.IDLE_LOGOUT_SECONDS,
         "category_menu": category_menu(),

@@ -86,6 +86,9 @@ def admin_dashboard(context):
         data["products"] = Product.objects.filter(is_active=True).count()
     if user.has_perm("catalog.view_flashsale"):
         data["flash_live"] = FlashSale.objects.live().count()
+    if user.has_perm("chat.answer_chat"):
+        from chat.models import Conversation
+        data["chats_waiting"] = Conversation.objects.filter(staff_unread=True).count()
     if user.has_perm("payments.view_payment"):
         data["payments_waiting"] = Payment.objects.filter(status=Payment.Status.INITIALIZED).count()
     return data

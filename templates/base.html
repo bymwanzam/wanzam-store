@@ -41,6 +41,7 @@
             <a href="{% url 'orders:list' %}">Track my orders</a>
             <hr>
             {% if live_chat %}<a class="help-chat" href="{% url 'core:contact' %}" data-open-chat><strong>Live chat</strong> <span class="help-chat-dot" aria-hidden="true"></span><small>We're online now</small></a>
+            {% elif site_chat %}<a class="help-chat" href="{% url 'core:contact' %}" data-open-chat><strong>Chat with us</strong> <span class="help-chat-dot" aria-hidden="true"></span><small>Ask us anything</small></a>
             {% elif site.live_chat_link %}<p class="help-chat-off">Live chat: {{ site.live_chat_hours }}</p>{% endif %}
             <div class="help-menu-actions">
               {% if help_whatsapp %}<a class="help-wa" href="{{ help_whatsapp }}" target="_blank" rel="noopener">{% include "partials/icon.html" with name="whatsapp" %}WhatsApp</a>{% endif %}
@@ -129,6 +130,7 @@
   {% include "partials/idle_timeout.html" %}
   {% include "partials/cookie_notice.html" %}
   {% include "partials/live_chat.html" %}
+  {% include "partials/site_chat.html" %}
   {% block welcome_popup %}{% include "partials/welcome_popup.html" %}{% endblock %}
   {% block scripts %}{% endblock %}
 </body>

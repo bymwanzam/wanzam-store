@@ -26,6 +26,7 @@ urlpatterns += [
     path("orders/", include("orders.urls")),
     path("payments/", include("payments.urls")),
     path("parcels/", include("parcels.urls")),
+    path("chat/", include("chat.urls")),
     path("", include("core.urls")),
     path("", include("catalog.urls")),
 ]

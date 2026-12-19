@@ -1444,3 +1444,4 @@ class SellerGuideTests(MarketplaceTestCase):
         Hub.objects.create(name="Accra Station", city="Accra", region="Greater Accra", address="Ring Road",
                            is_pickup_station=True)
         self.assertContains(self.client.get(reverse("core:seller_guide")), "Pickup station orders")
+

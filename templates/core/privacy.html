@@ -50,7 +50,7 @@
           <li><strong>Selling with us:</strong> your store's details and the Mobile Money or bank account (number, network or bank, and account name) we pay your earnings into.</li>
           <li><strong>Reviews and wishlists:</strong> the reviews you write (shown publicly with your first name) and the products you save.</li>
           <li><strong>Newsletter:</strong> your email address, if you sign up for deal emails.</li>
-          <li><strong>Messages:</strong> anything you tell us when you contact our team by phone, WhatsApp{% if site.live_chat_link %}, live chat{% endif %} or email.</li>
+          <li><strong>Messages:</strong> anything you tell us when you contact our team by phone, WhatsApp{% if site.live_chat_link or site.site_chat %}, live chat{% endif %} or email.{% if site.site_chat %} If you use the chat on our website, we keep your name, the phone number you give (used only to text you that we replied), the page you started on and your messages, so our team can answer and follow up. We delete chats when we no longer need them, and within 12 months at the latest.{% endif %}</li>
         </ul>
         <h3>Information collected as you use the site</h3>
         <ul>

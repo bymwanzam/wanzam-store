@@ -132,3 +132,12 @@ class GoogleSignInTests(TestCase):
         self.assertEqual(resp["Location"], "https://shop.test/accounts/google/?next=%2Fcart%2F")
         resp = self.client.get(reverse("accounts:google_start"))
         self.assertTrue(resp["Location"].startswith("https://accounts.google.com/"))
+
+
+class OneAddressTests(TestCase):
+    @override_settings(PREPEND_WWW=True, ALLOWED_HOSTS=["shop.test", "www.shop.test"])
+    def test_bare_domain_goes_to_www(self):
+        resp = self.client.get("/accounts/login/?next=/cart/", HTTP_HOST="shop.test")
+        self.assertEqual(resp.status_code, 301)
+        self.assertEqual(resp["Location"], "http://www.shop.test/accounts/login/?next=/cart/")
+        self.assertEqual(self.client.get("/accounts/login/", HTTP_HOST="www.shop.test").status_code, 200)

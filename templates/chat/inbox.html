@@ -1,0 +1,48 @@
+{% extends "app_base.html" %}
+{% block title %}Website chats · {{ SITE_NAME }}{% endblock %}
+{% block badge %}Team{% endblock %}
+{% block top_links %}<a href="{% url 'admin:index' %}">← Admin</a>{% endblock %}
+{% block menu_button %}{% endblock %}
+{% block sidebar %}{% endblock %}
+{% block shell_class %}vx-shell-solo{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% load static %}{% static 'css/chat.css' %}">{% endblock %}
+{% block main %}
+<div class="wct">
+  <div class="wct-head">
+    <h1>Website chats</h1>
+    <nav class="wct-tabs">
+      <a href="?show=open" {% if show != "all" %}aria-current="page"{% endif %}>Open</a>
+      <a href="?show=all" {% if show == "all" %}aria-current="page"{% endif %}>All</a>
+    </nav>
+  </div>
+  <p class="vx-muted">{% if waiting %}<strong>{{ waiting }}</strong> waiting for a reply.{% else %}Nobody is waiting.{% endif %} This page updates by itself.</p>
+  <ul class="wct-list" id="wct-list" data-count="{% url 'chat:inbox_count' %}" data-waiting="{{ waiting }}">
+    {% for c in chats %}
+    {% with last=c.last %}
+    <li class="{% if c.staff_unread %}is-new{% endif %}">
+      <a href="{{ c.get_absolute_url }}">
+        <strong>{{ c.name }}{% if c.staff_unread %} <span class="wct-dot">new</span>{% endif %}</strong>
+        <span class="vx-muted">{% if last %}{% if last.from_staff %}You: {% endif %}{{ last.body|truncatechars:90 }}{% endif %}</span>
+        <small class="vx-muted">{{ c.last_message_at|timesince }} ago{% if c.status == "closed" %} · closed{% endif %}{% if c.phone %} · {{ c.phone }}{% endif %}</small>
+      </a>
+    </li>
+    {% endwith %}
+    {% empty %}
+    <li class="vx-muted">No chats yet.</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  // Reload when someone new is waiting.
+  (function () {
+    var list = document.getElementById("wct-list"), known = +list.dataset.waiting;
+    setInterval(function () {
+      if (document.hidden) return;
+      fetch(list.dataset.count, { credentials: "same-origin" }).then(function (r) { return r.json(); })
+        .then(function (d) { if (d.waiting !== known) location.reload(); }).catch(function () {});
+    }, 10000);
+  })();
+</script>
+{% endblock %}

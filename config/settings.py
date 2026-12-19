@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "orders",
     "payments",
     "parcels",
+    "chat",
     "core",
 ]
 
@@ -173,6 +174,9 @@ EMAIL_TIMEOUT = 15
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Wanzam <no-reply@wanzam.com>")
 # Full address of the site, used for links inside emails.
 SITE_URL = env("SITE_URL", "http://127.0.0.1:8001").rstrip("/")
+# true = send example.com to www.example.com, so the whole site lives on one address (carts and
+# sign-ins don't carry between the two). Set SITE_URL to the www address too.
+PREPEND_WWW = env_bool("PREPEND_WWW", False)
 # Who on your team gets a copy of every new order (comma-separated). Empty = nobody.
 ORDER_NOTIFICATION_EMAILS = [
     e.strip() for e in env("ORDER_NOTIFICATION_EMAILS", "").split(",") if e.strip()

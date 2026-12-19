@@ -146,6 +146,11 @@ class SiteSettings(models.Model):
         "Data Protection Commission registration number", max_length=60, blank=True,
         help_text="Your registration with Ghana's Data Protection Commission. Shown on the Privacy Policy page.",
     )
+    site_chat = models.BooleanField(
+        "website chat", default=True,
+        help_text="Show the chat button on the website. Customers write there and your team answers on the "
+                  "Website chats page (Admin). Hidden while a tawk.to chat link is set below.",
+    )
     live_chat_link = models.CharField(
         "tawk.to chat link", max_length=300, blank=True, validators=[validate_tawk_link],
         help_text="In tawk.to: Administration › Channels › Chat Widget, copy the Direct Chat Link "

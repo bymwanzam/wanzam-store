@@ -69,6 +69,9 @@ class SiteSettingsAdmin(admin.ModelAdmin):
         ("Footer", {"fields": ["copyright_text", ("designed_by", "designed_by_url"), "updated_at"]}),
         ("Seasonal look", {"fields": ["seasonal_theme"]}),
         ("Popups", {"fields": ["welcome_popup"]}),
+        ("Website chat", {"fields": ["site_chat"],
+                          "description": "Answer chats at Admin › Website chats. New chats are texted to "
+                                         "ORDER_NOTIFICATION_PHONES and emailed to ORDER_NOTIFICATION_EMAILS."}),
         ("Live chat (tawk.to)", {"fields": ["live_chat_link", "live_chat_days", ("live_chat_opens", "live_chat_closes")],
                                  "description": "Customers see the chat button only during these hours, when your chat "
                                                 "staff are on duty. Staff accounts never see it."}),

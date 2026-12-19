@@ -1,0 +1,78 @@
+{% extends "app_base.html" %}
+{% block title %}Chat with {{ c.name }} · {{ SITE_NAME }}{% endblock %}
+{% block badge %}Team{% endblock %}
+{% block top_links %}<a href="{% url 'chat:inbox' %}">← All chats</a>{% endblock %}
+{% block menu_button %}{% endblock %}
+{% block sidebar %}{% endblock %}
+{% block shell_class %}vx-shell-solo{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% load static %}{% static 'css/chat.css' %}">{% endblock %}
+{% block main %}
+<div class="wct wct-chat">
+  <div class="wct-head">
+    <div>
+      <h1>{{ c.name }}</h1>
+      <p class="vx-muted">
+        {% if c.phone %}<a href="tel:{{ c.phone }}">{{ c.phone }}</a> · {% endif %}
+        {% if c.user %}{{ c.user.email }} · {% endif %}
+        started {{ c.created_at|date:"j M Y, H:i" }}{% if c.page %} on <a href="{{ c.page }}" target="_blank" rel="noopener">{{ c.page }}</a>{% endif %}
+        · <span id="wct-here">{% if c.customer_seen_at %}last seen {{ c.customer_seen_at|timesince }} ago{% endif %}</span>
+      </p>
+    </div>
+    <form method="post">{% csrf_token %}
+      {% if c.status == "open" %}<button class="btn btn-ghost btn-sm" name="close" value="1">Close chat</button>
+      {% else %}<button class="btn btn-ghost btn-sm" name="reopen" value="1">Reopen</button>{% endif %}
+    </form>
+  </div>
+  <div class="wc-body wct-body" id="wct-body" data-poll="{% url 'chat:conversation_messages' c.pk %}" data-last="{{ chat_messages.last.pk|default:0 }}">
+    {% for m in chat_messages %}
+    <div class="wc-msg {% if m.from_staff %}me{% else %}staff{% endif %}"><p>{{ m.body }}</p><small>{% if m.from_staff %}{{ m.staff.first_name|default:"Team" }}{% else %}{{ c.name }}{% endif %} · {{ m.created_at|date:"j M, H:i" }}</small></div>
+    {% endfor %}
+  </div>
+  <form method="post" class="wc-compose wct-reply" id="wct-reply">{% csrf_token %}
+    <textarea name="body" rows="2" maxlength="1000" placeholder="Write a reply… (Enter to send, Shift+Enter for a new line)" required autofocus></textarea>
+    <button type="submit" aria-label="Send reply"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg></button>
+  </form>
+  <p class="vx-muted small">{% if c.phone %}If {{ c.name }} has left the site, they get a text saying you replied.{% else %}{{ c.name }} sees your reply next time they open the chat on the same phone or computer.{% endif %}</p>
+</div>
+{% endblock %}
+{% block scripts %}
+{{ c.name|json_script:"wct-name" }}
+<script>
+  (function () {
+    var body = document.getElementById("wct-body"), form = document.getElementById("wct-reply"),
+        text = form.querySelector("textarea"), here = document.getElementById("wct-here"),
+        last = +body.dataset.last, name = JSON.parse(document.getElementById("wct-name").textContent);
+    body.scrollTop = body.scrollHeight;
+
+    function add(m) {
+      if (m.id <= last) return;
+      last = m.id;
+      var div = document.createElement("div"), p = document.createElement("p"), s = document.createElement("small");
+      div.className = "wc-msg " + (m.staff ? "me" : "staff");
+      p.textContent = m.body;
+      s.textContent = (m.staff ? m.who : name) + " · " + new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      div.appendChild(p); div.appendChild(s); body.appendChild(div);
+      body.scrollTop = body.scrollHeight;
+    }
+    function poll() {
+      if (document.hidden) return;
+      fetch(body.dataset.poll + "?after=" + last, { credentials: "same-origin" }).then(function (r) { return r.json(); })
+        .then(function (d) { d.messages.forEach(add); here.textContent = d.customer_here ? "on the site now" : here.textContent; })
+        .catch(function () {});
+    }
+    setInterval(poll, 4000);
+    text.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+    });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!text.value.trim()) return;
+      var data = new FormData(form);
+      fetch(location.pathname, { method: "POST", body: data, credentials: "same-origin",
+                                 headers: { "X-Requested-With": "fetch", "X-CSRFToken": data.get("csrfmiddlewaretoken") } })
+        .then(function (r) { if (!r.ok) throw r; text.value = ""; poll(); })
+        .catch(function () { form.submit(); });
+    });
+  })();
+</script>
+{% endblock %}

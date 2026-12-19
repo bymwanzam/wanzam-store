@@ -98,6 +98,17 @@ def sell(request):
     return render(request, "core/sell.html")
 
 
+def seller_guide(request):
+    """How selling works, step by step. Figures come from the live settings so the guide stays true."""
+    from parcels.models import Hub
+
+    return render(request, "core/seller_guide.html", {
+        "commission": settings.MARKETPLACE_COMMISSION_PERCENT,
+        "hold_days": settings.PAYOUT_HOLD_DAYS,
+        "has_stations": Hub.stations().exists(),
+    })
+
+
 def help_center(request):
     return render(request, "core/help.html", {"topics": HelpTopic.objects.filter(is_active=True)})
 

@@ -2,7 +2,7 @@
 {# Dispatch desk and rider pages: the dashboard shell with a Parcels sidebar. #}
 {% block title %}{% block ops_title %}Parcels{% endblock %} · {{ SITE_NAME }} Parcels{% endblock %}
 {% block badge %}Parcels{% endblock %}
-{% block home_url %}{% if user.is_staff and perms.parcels.dispatch_parcel %}{% url 'parcels:dispatch' %}{% else %}{% url 'parcels:rider_jobs' %}{% endif %}{% endblock %}
+{% block home_url %}{% if user.is_staff and perms.parcels.dispatch_parcel %}{% url 'parcels:dispatch' %}{% elif user.station_officer.is_active %}{% url 'parcels:station' %}{% else %}{% url 'parcels:rider_jobs' %}{% endif %}{% endblock %}
 {% block nav_label %}Parcels{% endblock %}
 {% block help_text %}Questions about a delivery? Call dispatch.{% endblock %}
 
@@ -17,6 +17,10 @@
 {% if user.rider.is_active %}
 <p class="vx-nav-label">Rider</p>
 <a href="{% url 'parcels:rider_jobs' %}"{% if u == "rider_jobs" %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="truck" %} My deliveries</a>
+{% endif %}
+{% if user.station_officer.is_active %}
+<p class="vx-nav-label">Pickup station</p>
+<a href="{% url 'parcels:station' %}"{% if u == "station" %} class="active" aria-current="page"{% endif %}>{% include "partials/icon.html" with name="box" %} {{ user.station_officer.hub.name }}</a>
 {% endif %}
 <p class="vx-nav-label">Shortcuts</p>
 <a href="{% url 'parcels:track' %}">{% include "partials/icon.html" with name="search" %} Track a parcel</a>

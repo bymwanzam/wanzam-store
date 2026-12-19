@@ -1381,3 +1381,22 @@ class LiveChatTests(TestCase):
         self.assertEqual(tawk_ids(code), ("64f1a2b3c4d5e6f7a8b9c0d1", "default"))
         with self.assertRaises(ValidationError):
             validate_tawk_link("https://example.com/chat")
+
+
+class SellerGuideTests(MarketplaceTestCase):
+    def test_guide_shows_live_figures_and_is_linked(self):
+        from django.test import override_settings
+        with override_settings(MARKETPLACE_COMMISSION_PERCENT="12", PAYOUT_HOLD_DAYS=5):
+            page = self.client.get(reverse("core:seller_guide"))
+        self.assertContains(page, "minus our 12% commission")
+        self.assertContains(page, "at least 5 days ago")
+        self.assertNotContains(page, "Pickup station orders")  # no station set up yet
+        self.assertContains(self.client.get(reverse("core:sell")), reverse("core:seller_guide"))
+        self.client.force_login(self.vendor_a)
+        self.assertContains(self.client.get(reverse("stores:dashboard")), "Seller guide")
+
+    def test_station_section_appears_once_a_station_exists(self):
+        from parcels.models import Hub
+        Hub.objects.create(name="Accra Station", city="Accra", region="Greater Accra", address="Ring Road",
+                           is_pickup_station=True)
+        self.assertContains(self.client.get(reverse("core:seller_guide")), "Pickup station orders")

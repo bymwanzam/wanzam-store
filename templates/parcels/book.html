@@ -42,9 +42,21 @@
         <div class="form-grid">
           {% include "partials/field.html" with field=form.receiver_name %}
           {% include "partials/field.html" with field=form.receiver_phone %}
+        </div>
+        {% if form.delivery_method %}
+        <div class="radio-cards cols-2" style="margin-bottom:1rem">
+          {% for radio in form.delivery_method %}
+          <label for="{{ radio.id_for_label }}">{{ radio.tag }} <span><strong>{% if radio.data.value == "door" %}Deliver to their address{% else %}Collect at a pickup station{% endif %}</strong><br><span class="small muted">{% if radio.data.value == "door" %}A rider brings it to the receiver.{% else %}Usually cheaper. The receiver collects it with their ID.{% endif %}</span></span></label>
+          {% endfor %}
+        </div>
+        <div data-deliver-for="station">{% include "partials/field.html" with field=form.delivery_hub %}</div>
+        {% endif %}
+        <div class="form-grid" data-deliver-for="door">
           {% include "partials/field.html" with field=form.delivery_address span=1 %}
           {% include "partials/field.html" with field=form.delivery_city %}
           {% include "partials/field.html" with field=form.delivery_region %}
+        </div>
+        <div class="form-grid">
           {% include "partials/field.html" with field=form.receiver_email %}
           {% include "partials/field.html" with field=form.instructions %}
         </div>
@@ -110,6 +122,8 @@
   function showPickupFields() {
     const method = (form.querySelector('input[name="pickup_method"]:checked') || {}).value;
     form.querySelectorAll("[data-show-for]").forEach((el) => { el.hidden = el.dataset.showFor !== method; });
+    const deliver = (form.querySelector('input[name="delivery_method"]:checked') || {}).value || "door";
+    form.querySelectorAll("[data-deliver-for]").forEach((el) => { el.hidden = el.dataset.deliverFor !== deliver; });
   }
 
   let timer, seq = 0;

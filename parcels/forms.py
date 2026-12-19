@@ -36,6 +36,20 @@ def _clean_parcel(form, cleaned):
         for field in ("pickup_city", "pickup_region"):
             if not cleaned.get(field):
                 form.add_error(field, "Required for pickups.")
+    if cleaned.get("delivery_method") == Parcel.DeliveryMethod.STATION:
+        station = cleaned.get("delivery_hub")
+        if not station:
+            form.add_error("delivery_hub", "Choose the pickup station where the receiver will collect it.")
+        else:
+            cleaned["delivery_city"], cleaned["delivery_region"] = station.city, station.region
+            if "delivery_address" in form.fields:
+                cleaned["delivery_address"] = f"Pickup station: {station.name}, {station.address}"[:200]
+    else:
+        cleaned["delivery_hub"] = None
+        needed = ["delivery_city", "delivery_region"] + (["delivery_address"] if "delivery_address" in form.fields else [])
+        for field in needed:
+            if not cleaned.get(field) and field not in form.errors:
+                form.add_error(field, "Required for delivery to an address.")
     weight = cleaned.get("weight_kg")
     if weight is not None and not (Decimal("0") < weight <= Decimal(settings.PARCEL_MAX_WEIGHT_KG)):
         form.add_error("weight_kg", f"Weight must be more than 0 and at most {settings.PARCEL_MAX_WEIGHT_KG} kg.")
@@ -54,8 +68,11 @@ class QuoteForm(forms.Form):
     dropoff_hub = forms.ModelChoiceField(Hub.objects.filter(is_active=True), required=False)
     pickup_city = forms.CharField(max_length=80, required=False)
     pickup_region = forms.ChoiceField(choices=REGION_CHOICES, required=False)
-    delivery_city = forms.CharField(max_length=80)
-    delivery_region = forms.ChoiceField(choices=REGION_CHOICES)
+    delivery_method = forms.ChoiceField(choices=Parcel.DeliveryMethod.choices, initial=Parcel.DeliveryMethod.DOOR,
+                                        required=False)
+    delivery_hub = forms.ModelChoiceField(Hub.stations(), required=False)
+    delivery_city = forms.CharField(max_length=80, required=False)
+    delivery_region = forms.ChoiceField(choices=REGION_CHOICES, required=False)
     size = forms.ChoiceField(choices=Parcel.Size.choices, initial=Parcel.Size.SMALL)
     weight_kg = forms.DecimalField(label="Weight (kg)", max_digits=6, decimal_places=2, initial=1)
     insured = forms.BooleanField(required=False)
@@ -67,7 +84,7 @@ class QuoteForm(forms.Form):
 
 class BookingForm(forms.ModelForm):
     pickup_region = forms.ChoiceField(choices=REGION_CHOICES, required=False)
-    delivery_region = forms.ChoiceField(choices=REGION_CHOICES)
+    delivery_region = forms.ChoiceField(choices=REGION_CHOICES, required=False)
     no_prohibited_items = forms.BooleanField(
         label="This parcel has no cash, weapons, drugs, flammable liquids, gas, live animals or other prohibited items.",
     )
@@ -77,7 +94,8 @@ class BookingForm(forms.ModelForm):
         fields = [
             "sender_name", "sender_phone", "sender_email",
             "pickup_method", "dropoff_hub", "pickup_address", "pickup_city", "pickup_region",
-            "receiver_name", "receiver_phone", "receiver_email", "delivery_address", "delivery_city", "delivery_region",
+            "receiver_name", "receiver_phone", "receiver_email",
+            "delivery_method", "delivery_hub", "delivery_address", "delivery_city", "delivery_region",
             "instructions", "description", "size", "weight_kg", "fragile", "declared_value", "insured",
             "payment_method",
         ]
@@ -85,7 +103,7 @@ class BookingForm(forms.ModelForm):
             "sender_name": "Your name", "sender_phone": "Your phone", "sender_email": "Your email",
             "pickup_address": "Pickup address", "receiver_name": "Receiver's name", "receiver_phone": "Receiver's phone",
             "receiver_email": "Receiver's email (optional)", "delivery_address": "Delivery address",
-            "dropoff_hub": "Drop-off hub", "declared_value": "Value of contents",
+            "dropoff_hub": "Drop-off hub", "declared_value": "Value of contents", "delivery_method": "Delivery",
             "insured": "Insure it", "fragile": "Fragile: handle with care", "payment_method": "Who pays, and how",
         }
         help_texts = {
@@ -98,6 +116,7 @@ class BookingForm(forms.ModelForm):
         }
         widgets = {
             "pickup_method": forms.RadioSelect,
+            "delivery_method": forms.RadioSelect,
             "payment_method": forms.RadioSelect,
             "size": forms.RadioSelect,
             "description": forms.TextInput(attrs={"placeholder": "e.g. 2 dresses, a phone charger, documents"}),
@@ -114,6 +133,15 @@ class BookingForm(forms.ModelForm):
         self.fields["dropoff_hub"].empty_label = "Choose a hub"
         self.fields["pickup_city"].required = False
         self.fields["pickup_method"].choices = Parcel.PickupMethod.choices
+        # Delivery to a pickup station: only offered once the admin has set up a station.
+        self.fields["delivery_hub"].queryset = Hub.stations()
+        self.fields["delivery_hub"].empty_label = "Choose a pickup station"
+        self.fields["delivery_method"].choices = Parcel.DeliveryMethod.choices
+        self.fields["delivery_method"].required = False
+        if not Hub.stations().exists():
+            del self.fields["delivery_method"], self.fields["delivery_hub"]
+        for name in ("delivery_address", "delivery_city"):
+            self.fields[name].required = False  # filled from the station when the receiver collects
         self.fields["size"].choices = Parcel.Size.choices
         self.fields["weight_kg"].min_value = None
         self.fields["declared_value"].required = False  # only needed to insure it
@@ -127,6 +155,9 @@ class BookingForm(forms.ModelForm):
 
     def clean_declared_value(self):
         return self.cleaned_data.get("declared_value") or Decimal("0")
+
+    def clean_delivery_method(self):
+        return self.cleaned_data.get("delivery_method") or Parcel.DeliveryMethod.DOOR
 
     def clean(self):
         cleaned = _clean_parcel(self, super().clean())

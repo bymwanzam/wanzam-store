@@ -17,6 +17,7 @@ urlpatterns = [
     path("business/", views.business, name="business"),
     path("business/invoices/<str:number>/", views.invoice, name="invoice"),
     path("rider/", views.rider_jobs, name="rider_jobs"),
+    path("station/", views.station_desk, name="station"),
     path("rider/location/", views.rider_location, name="rider_location"),
     path("rider/location/stop/", views.rider_location_stop, name="rider_location_stop"),
     path("manage/<str:number>/", views.manage, name="manage"),

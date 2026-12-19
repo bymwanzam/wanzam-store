@@ -36,6 +36,14 @@ def active_rider(user):
     return rider if rider and rider.is_active else None
 
 
+def active_officer(user):
+    """The user's pickup station officer record, if they run an active station."""
+    officer = getattr(user, "station_officer", None) if user.is_authenticated else None
+    if officer and officer.is_active and officer.hub.is_active and officer.hub.is_pickup_station:
+        return officer
+    return None
+
+
 def can_manage(user, parcel):
     rider = active_rider(user)
     return is_dispatcher(user) or (rider is not None and parcel.rider_id == rider.pk)
@@ -123,12 +131,15 @@ def track_live(request, number):
 
 
 def _progress(parcel):
-    """The five-step progress bar on the tracking page."""
-    order = [S.BOOKED, S.PICKED_UP, S.IN_TRANSIT, S.OUT_FOR_DELIVERY, S.DELIVERED]
-    position = {S.AWAITING_PAYMENT: -1, S.FAILED_ATTEMPT: 3, S.RETURNED: 3, S.CANCELLED: -1}.get(parcel.status)
+    """The five-step progress bar on the tracking page (the fourth step is the station for pickup parcels)."""
+    order = [S.BOOKED, S.PICKED_UP, S.IN_TRANSIT, S.AT_STATION if parcel.to_station else S.OUT_FOR_DELIVERY, S.DELIVERED]
+    position = {S.AWAITING_PAYMENT: -1, S.FAILED_ATTEMPT: 3, S.RETURNED: 3, S.CANCELLED: -1,
+                S.OUT_FOR_DELIVERY: 2 if parcel.to_station else 3}.get(parcel.status)
     if position is None:
         position = order.index(parcel.status)
-    return [{"label": Parcel.Status(s).label, "done": i <= position, "current": i == position} for i, s in enumerate(order)]
+    labels = {S.DELIVERED: "Collected"} if parcel.to_station else {}
+    return [{"label": labels.get(s, Parcel.Status(s).label), "done": i <= position, "current": i == position}
+            for i, s in enumerate(order)]
 
 
 # ---- Senders -----------------------------------------------------------------------
@@ -191,6 +202,9 @@ def _booking_initial(request, user, store, order, items):
             "description": ", ".join(f"{i.quantity} x {i.product_name}" for i in items)[:200],
             "declared_value": sum(i.line_total for i in items), "instructions": order.notes[:200],
             "pickup_method": Parcel.PickupMethod.PICKUP,
+            # The customer chose to collect at a pickup station.
+            **({"delivery_method": Parcel.DeliveryMethod.STATION, "delivery_hub": order.pickup_station_id,
+                "delivery_address": ""} if order.pickup_station_id else {}),
         }
     initial = {"sender_name": user.get_full_name(), "sender_phone": user.phone, "sender_email": user.email}
     last = user.parcels.filter(order__isnull=True).first()
@@ -342,6 +356,56 @@ def rider_jobs(request):
 
 
 @login_required
+def station_desk(request):
+    """A pickup station officer's page: parcels on their way, waiting for collection, and handed over today."""
+    officer = active_officer(request.user)
+    if officer is None:
+        raise PermissionDenied
+    hub = officer.hub
+    here = Parcel.objects.filter(delivery_hub=hub, delivery_method=Parcel.DeliveryMethod.STATION)
+    q = request.GET.get("q", "").strip()
+
+    if request.method == "POST":
+        parcel = get_object_or_404(here, tracking_number=request.POST.get("number", ""))
+        action = request.POST.get("action")
+        try:
+            if action == "receive":
+                services.advance(parcel, S.AT_STATION, by=request.user, officer=officer, location=hub.city)
+                messages.success(request, f"{parcel.tracking_number} received. We've texted {parcel.receiver_name} to collect it.")
+            elif action == "handover":
+                if parcel.status != S.AT_STATION:
+                    raise ValueError("Receive the parcel at the station before handing it over.")
+                if not request.POST.get("checked"):
+                    raise ValueError("Check the person's ID and phone number, then tick the box.")
+                due = parcel.cash_at_delivery
+                if due and not request.POST.get("cash_taken"):
+                    raise ValueError(f"Collect {settings.CURRENCY_SYMBOL} {due:,.2f} in cash first, then tick the box.")
+                services.advance(parcel, S.DELIVERED, by=request.user, officer=officer, location=hub.city,
+                                 received_by=request.POST.get("received_by", ""))
+                messages.success(request, f"{parcel.tracking_number} handed over to {request.POST.get('received_by', '').strip()}.")
+            else:
+                raise ValueError("Unknown action.")
+        except ValueError as exc:
+            messages.error(request, f"{parcel.tracking_number}: {exc}")
+        back = reverse("parcels:station")
+        return redirect(f"{back}?q={q}" if q else back)
+
+    if q:
+        here = here.filter(
+            Q(tracking_number__icontains=q) | Q(receiver_name__icontains=q) | Q(receiver_phone__icontains=q)
+            | Q(order__number__icontains=q)
+        )
+    here = here.select_related("order")
+    return render(request, "parcels/manage/station.html", {
+        "officer": officer, "hub": hub, "q": q,
+        "waiting": here.filter(status=S.AT_STATION).order_by("updated_at"),
+        "coming": here.filter(status__in=[S.BOOKED, S.PICKED_UP, S.IN_TRANSIT, S.OUT_FOR_DELIVERY]).order_by("created_at"),
+        "collected": here.filter(status=S.DELIVERED, delivered_at__date=timezone.localdate()).order_by("-delivered_at"),
+        "money": settlements.officer_summary(officer),
+    })
+
+
+@login_required
 @require_POST
 def rider_location(request):
     """The rider's phone reports where they are (only while they've switched sharing on)."""
@@ -414,7 +478,9 @@ def manage(request, number):
                         return redirect("parcels:rider_jobs")
                     return redirect("parcels:manage", number=number)
 
-    next_steps = [s for s in parcel.allowed_next() if s not in (S.BOOKED, S.CANCELLED)]
+    # Station parcels are received and handed over by the station officer (on the station page), not here.
+    next_steps = [s for s in parcel.allowed_next() if s not in (S.BOOKED, S.CANCELLED, S.AT_STATION)
+                  and not (parcel.to_station and s == S.DELIVERED)]
     events = list(parcel.events.select_related("created_by"))
     return render(request, "parcels/manage/detail.html", {
         "parcel": parcel,

@@ -4,6 +4,7 @@ Who hears what:
   booked            sender (text + email), receiver (text, unless it's a Wanzam order: the shop already told them)
   picked up         sender
   out for delivery  receiver (with the rider's number and any cash to have ready)
+  at pickup station receiver (text + email: where, opening hours, any cash to bring)
   failed attempt    receiver and sender
   delivered         sender (text + email)
   returned          sender (text + email)
@@ -65,7 +66,7 @@ def _later(fn, parcel_id, *args):
 
 
 def _load(parcel_id):
-    return Parcel.objects.select_related("sender", "rider__user", "dropoff_hub").get(pk=parcel_id)
+    return Parcel.objects.select_related("sender", "rider__user", "dropoff_hub", "delivery_hub").get(pk=parcel_id)
 
 
 # ---- Senders (run after commit) -------------------------------------------------
@@ -101,6 +102,14 @@ def _send_update(parcel_id, status, note):
             rider += f", {p.rider.user.phone}." if p.rider.user.phone else "."
         cash = f" Please have {_amount(p.cash_at_delivery)} ready." if p.cash_at_delivery else ""
         _text(p.receiver_phone, f"Your parcel {tn} from {p.sender_name} is out for delivery today.{rider}{cash}")
+    elif status == S.AT_STATION and p.delivery_hub:
+        cash = f" Please bring {_amount(p.cash_at_delivery)} in cash." if p.cash_at_delivery else ""
+        what = f"Your order {p.order.number}" if p.order_id else f"Your parcel {tn} from {p.sender_name}"
+        message = (f"{what} is ready for collection at {p.delivery_hub.collect_line}. "
+                   f"Come with your ID; it will be released to {p.receiver_name}.{cash}")
+        _text(p.receiver_phone, message)
+        _email(p.receiver_email or (p.order.email if p.order_id else ""), f"Ready for collection ({tn})",
+               "Ready for collection", message, p)
     elif status == S.FAILED_ATTEMPT:
         _text(p.receiver_phone, f"We couldn't deliver parcel {tn}: {sms.shorten(note, 60)}. We'll try again. Track: {url}")
         _text(p.sender_phone, f"Delivery of parcel {tn} failed: {sms.shorten(note, 60)}. We'll try again.")
@@ -129,5 +138,6 @@ def booked(parcel):
 
 
 def status_changed(parcel, event):
-    if event.status in (S.PICKED_UP, S.OUT_FOR_DELIVERY, S.FAILED_ATTEMPT, S.DELIVERED, S.RETURNED, S.CANCELLED):
+    if event.status in (S.PICKED_UP, S.OUT_FOR_DELIVERY, S.AT_STATION, S.FAILED_ATTEMPT, S.DELIVERED, S.RETURNED,
+                        S.CANCELLED):
         _later(_send_update, parcel.pk, event.status, event.note)

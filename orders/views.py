@@ -54,10 +54,12 @@ def checkout(request):
     initial = {"full_name": user.get_full_name(), "email": user.email, "phone": user.phone}
     if last:
         initial.update(address=last.address, city=last.city, region=last.region, phone=last.phone or user.phone)
+        if last.pickup_station_id:  # they collected last time: offer the same station
+            initial.update(delivery_method="station", pickup_station=last.pickup_station_id, address="", city="")
 
     form = CheckoutForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():
-        details = {k: v for k, v in form.cleaned_data.items() if k != "payment_method"}
+        details = {k: v for k, v in form.cleaned_data.items() if k not in ("payment_method", "delivery_method")}
         try:
             order = place_order(
                 user=user, cart=cart, details=details, payment_method=form.cleaned_data["payment_method"],
@@ -74,15 +76,19 @@ def checkout(request):
         return redirect(order)
 
     region = form["region"].value() or None
+    station = form.station
     weight = Cart.weight_of(lines)
-    t = totals(subtotal, region, cart.coupon_code, user, weight)
+    t = totals(subtotal, region, cart.coupon_code, user, weight, station)
     return render(request, "orders/checkout.html", {
         "form": form, "lines": lines, "subtotal": subtotal, "shipping": t.shipping, "total": t.total, "totals": t,
-        "region_known": bool(region),
+        "region_known": bool(region or station),
         # For the script that updates the delivery fee and total when the region changes.
         "pricing": {
             "subtotal": str(subtotal), "weight": str(weight), "symbol": settings.CURRENCY_SYMBOL,
             **DeliveryRate.script_rates(),
+            "stations": {str(h.pk): {"region": h.region, "discount": str(h.pickup_discount), "name": h.name,
+                                     "where": h.collect_line}
+                         for h in (form.fields["pickup_station"].queryset if "pickup_station" in form.fields else [])},
             "coupon": None if not t.coupon else {
                 "free_delivery": t.coupon.kind == t.coupon.Kind.FREE_DELIVERY,
                 "items_discount": str(t.coupon.discount_for(subtotal, 0)),

@@ -40,6 +40,7 @@
   <aside>
   <div class="card">
     <h3>Ship to</h3>
+    {% if order.pickup_station %}<p class="small" style="margin:0 0 .6rem;padding:.5rem .7rem;border-radius:8px;background:#e8f6ee;color:#0b6b4a"><strong>The customer collects at {{ order.pickup_station.name }}.</strong> Book it with Wanzam Parcels (filled in for you). You can have a rider collect it, or choose drop-off and bring it to the station yourself.</p>{% endif %}
     <p style="margin:0">{{ order.full_name }}<br>{{ order.address }}<br>{{ order.city }}{% if order.region %}, {{ order.region }}{% endif %}<br><a href="tel:{{ order.phone }}" style="color:var(--teal-dark)">{{ order.phone }}</a></p>
     {% if order.notes %}<p class="small muted" style="margin:.7rem 0 0">Note: {{ order.notes }}</p>{% endif %}
   </div>

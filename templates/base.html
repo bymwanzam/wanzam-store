@@ -17,8 +17,8 @@
   <a class="sr-only" href="#main">Skip to content</a>
   <div class="topbar">
     <div class="container">
-      {% if contact_phones %}{% include "partials/phone_ticker.html" %}{% else %}<span>Free delivery on orders over {{ FREE_SHIPPING_OVER|money }}</span>{% endif %}
-      <span class="hide-sm">{% if contact_phones %}<span class="topbar-free">Free delivery over {{ FREE_SHIPPING_OVER|money }} · </span>{% endif %}<a href="{% url 'parcels:book' %}">Send a parcel</a> · <a href="{% url 'parcels:track' %}">Track a parcel</a> · <a href="{% url 'core:sell' %}">Sell on {{ SITE_NAME }}</a> · <a href="{% url 'core:contact' %}">Help</a></span>
+      {% if contact_phones %}{% include "partials/phone_ticker.html" %}{% else %}<span></span>{% endif %}
+      <span class="hide-sm"><a href="{% url 'parcels:book' %}">Send a parcel</a> · <a href="{% url 'parcels:track' %}">Track a parcel</a> · <a href="{% url 'core:sell' %}">Sell on {{ SITE_NAME }}</a> · <a href="{% url 'core:contact' %}">Help</a></span>
     </div>
   </div>
 
@@ -58,6 +58,7 @@
             <a href="{% url 'catalog:wishlist' %}">My wishlist</a>
             <a href="{% url 'parcels:list' %}">My parcels</a>
             {% if user.rider.is_active %}<a href="{% url 'parcels:rider_jobs' %}">My deliveries</a>{% endif %}
+            {% if user.station_officer.is_active %}<a href="{% url 'parcels:station' %}">Pickup station</a>{% endif %}
             {% if user.is_staff and perms.parcels.dispatch_parcel %}<a href="{% url 'parcels:dispatch' %}">Dispatch desk</a>{% endif %}
             {% if user.store_or_none %}<a href="{% url 'stores:dashboard' %}">Vendor dashboard</a>{% else %}<a href="{% url 'stores:apply' %}">Start selling</a>{% endif %}
             {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}

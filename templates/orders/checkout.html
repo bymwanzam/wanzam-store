@@ -13,9 +13,30 @@
         {% include "partials/field.html" with field=form.full_name span=1 %}
         {% include "partials/field.html" with field=form.phone %}
         {% include "partials/field.html" with field=form.email %}
+      </div>
+      {% if form.delivery_method %}
+      <div class="vx-pay-options vx-ship-options" role="radiogroup" aria-label="Delivery">
+        {% for radio in form.delivery_method %}
+        <label class="vx-pay" for="{{ radio.id_for_label }}">
+          {{ radio.tag }}
+          <span class="vx-pay-icon">{% if radio.data.value == "home" %}{% include "partials/icon.html" with name="truck" %}{% else %}{% include "partials/icon.html" with name="store" %}{% endif %}</span>
+          <span class="vx-pay-text"><strong>{{ radio.choice_label }}</strong>
+            <span>{% if radio.data.value == "home" %}We bring it to your address.{% else %}Collect it yourself with your ID. Usually cheaper.{% endif %}</span></span>
+          <span class="vx-pay-check" aria-hidden="true"></span>
+        </label>
+        {% endfor %}
+      </div>
+      <div class="form-grid" data-ship-for="station">
+        {% include "partials/field.html" with field=form.pickup_station span=1 %}
+        <p class="vx-muted vx-note" data-station-where hidden></p>
+      </div>
+      {% endif %}
+      <div class="form-grid" data-ship-for="home">
         {% include "partials/field.html" with field=form.address span=1 %}
         {% include "partials/field.html" with field=form.city %}
         {% include "partials/field.html" with field=form.region %}
+      </div>
+      <div class="form-grid">
         {% include "partials/field.html" with field=form.notes span=1 %}
       </div>
     </div>
@@ -78,17 +99,34 @@
     var symbol = data.symbol;
     function money(n) { return symbol + " " + n.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
     function cents(s) { return Math.round(parseFloat(s) * 100); }
+    var stationSelect = document.getElementById("id_pickup_station");
+    function method() {
+      var checked = document.querySelector('input[name="delivery_method"]:checked');
+      return checked ? checked.value : "home";
+    }
+    function station() {
+      return method() === "station" && stationSelect ? (data.stations || {})[stationSelect.value] : null;
+    }
+    function showFields() {
+      var m = method();
+      document.querySelectorAll("[data-ship-for]").forEach(function (el) { el.hidden = el.dataset.shipFor !== m; });
+      var where = document.querySelector("[data-station-where]"), s = station();
+      if (where) { where.hidden = !s; where.textContent = s ? "Collect at " + s.where + "." : ""; }
+    }
     function update() {
-      var region = select.value, rate = data.rates[region] || data.default;
+      showFields();
+      var st = station();
+      var region = st ? st.region : (method() === "station" ? "" : select.value), rate = data.rates[region] || data.default;
       var subtotal = cents(data.subtotal);
       // rate: [fee, free from, delivery time, kg included, per extra kg]; heavier orders pay per extra kg.
       var extraKg = Math.max(parseFloat(data.weight) - parseFloat(rate[3]), 0);
       var fee = cents(rate[0]) + cents(rate[4]) * Math.ceil(extraKg - 1e-9);
+      if (st) fee = Math.max(fee - cents(st.discount), 0);
       var ship = subtotal >= cents(rate[1]) ? 0 : fee;
       var discount = 0;
       if (data.coupon) discount = data.coupon.free_delivery ? ship : cents(data.coupon.items_discount);
       document.querySelector("[data-ship]").innerHTML = ship ? money(ship / 100) : '<span class="vx-free">Free</span>';
-      document.querySelector("[data-ship-region]").textContent = region ? " to " + region : "";
+      document.querySelector("[data-ship-region]").textContent = st ? " (pickup at " + st.name + ")" : region ? " to " + region : "";
       var d = document.querySelector("[data-discount]");
       if (d) d.textContent = "−" + money(discount / 100);
       document.querySelector("[data-total]").textContent = money((subtotal + ship - discount) / 100);
@@ -99,6 +137,8 @@
       eta.textContent = region && rate[2] ? "Usual delivery time to " + region + ": " + rate[2] + "." : "";
     }
     select.addEventListener("change", update);
+    if (stationSelect) stationSelect.addEventListener("change", update);
+    document.querySelectorAll('input[name="delivery_method"]').forEach(function (r) { r.addEventListener("change", update); });
     update();
   })();
 </script>

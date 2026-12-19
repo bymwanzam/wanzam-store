@@ -1,4 +1,5 @@
-"""Riders' cash and pay: what each rider holds for the office, what they've earned, and recording both.
+"""Riders' cash and pay, and station officers' cash: what each holds for the office, what riders have earned,
+and recording both.
 
 Cash: a parcel's `cash_collected` stays with the rider who took it until a CashHandIn covers it.
 Pay: each pickup/delivery a rider records earns `rider_pay` (their rate at the time) until a
@@ -24,6 +25,15 @@ def cash_held(rider):
     return Parcel.objects.filter(cash_collected_by=rider, cash_collected__gt=0, cash_handin__isnull=True)
 
 
+def officer_cash_held(officer):
+    return Parcel.objects.filter(cash_officer=officer, cash_collected__gt=0, cash_handin__isnull=True)
+
+
+def officer_summary(officer):
+    cash = officer_cash_held(officer).aggregate(total=Sum("cash_collected"), n=Count("pk"))
+    return {"cash": cash["total"] or ZERO, "cash_parcels": cash["n"]}
+
+
 def unpaid_jobs(rider):
     return ParcelEvent.objects.filter(rider=rider, rider_pay__gt=0, rider_payout__isnull=True)
 
@@ -47,6 +57,18 @@ def record_handin(rider, *, by, expected_amount=None, note=""):
         raise SettlementError(f"{rider} isn't holding any cash.")
     _check_expected(amount, expected_amount, "cash held")
     handin = CashHandIn.objects.create(rider=rider, amount=amount, received_by=by, note=note.strip())
+    Parcel.objects.filter(pk__in=[p.pk for p in parcels]).update(cash_handin=handin)
+    return handin
+
+
+@transaction.atomic
+def record_officer_handin(officer, *, by, expected_amount=None, note=""):
+    parcels = list(officer_cash_held(officer).select_for_update())
+    amount = sum((p.cash_collected for p in parcels), ZERO)
+    if not parcels:
+        raise SettlementError(f"{officer} isn't holding any cash.")
+    _check_expected(amount, expected_amount, "cash held")
+    handin = CashHandIn.objects.create(officer=officer, amount=amount, received_by=by, note=note.strip())
     Parcel.objects.filter(pk__in=[p.pk for p in parcels]).update(cash_handin=handin)
     return handin
 

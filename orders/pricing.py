@@ -36,9 +36,12 @@ def find_coupon(code, subtotal, user=None, lock=False):
     return coupon
 
 
-def totals(subtotal, region=None, coupon_code="", user=None, weight_kg=0):
-    """`weight_kg` is the whole order's weight: delivery costs more for heavier orders."""
-    shipping = DeliveryRate.shipping_for(subtotal, region, weight_kg)
+def totals(subtotal, region=None, coupon_code="", user=None, weight_kg=0, station=None):
+    """`weight_kg` is the whole order's weight: delivery costs more for heavier orders.
+    `station`: the pickup station chosen instead of home delivery (cheaper by its discount)."""
+    if station is not None:
+        region = station.region
+    shipping = DeliveryRate.shipping_for(subtotal, region, weight_kg, station)
     t = Totals(subtotal=subtotal, shipping=shipping, region=region or None, weight_kg=Decimal(weight_kg or 0),
                coupon_code=Coupon.clean_code(coupon_code))
     if t.coupon_code and subtotal > 0:

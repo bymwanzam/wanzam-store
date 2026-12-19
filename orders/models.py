@@ -55,6 +55,10 @@ class Order(models.Model):
     address = models.CharField("street address", max_length=200)
     city = models.CharField(max_length=80)
     region = models.CharField(max_length=80, blank=True)
+    pickup_station = models.ForeignKey(
+        "parcels.Hub", null=True, blank=True, on_delete=models.PROTECT, related_name="orders",
+        help_text="The customer collects the order here instead of home delivery.",
+    )
     notes = models.TextField(blank=True)
     subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     shipping = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -301,12 +305,22 @@ class DeliveryRate(models.Model):
         return {"rates": {r: rate.as_list() for r, rate in cls.table().items()}, "default": cls.default_rate().as_list()}
 
     @classmethod
-    def shipping_for(cls, subtotal, region=None, weight_kg=0):
-        """Delivery fee for an order of `subtotal` weighing `weight_kg` to `region` (unknown region: the defaults)."""
+    def shipping_for(cls, subtotal, region=None, weight_kg=0, station=None):
+        """Delivery fee for an order of `subtotal` weighing `weight_kg` to `region` (unknown region: the defaults).
+
+        `station`: the pickup station the customer collects from: its region's fee, less the station's discount.
+        """
         if subtotal <= 0:
             return Decimal("0.00")
+        if station is not None:
+            region = station.region
         rate = cls.rate_for(region)
-        return Decimal("0.00") if subtotal >= rate.free_over else rate.fee_for(weight_kg)
+        if subtotal >= rate.free_over:
+            return Decimal("0.00")
+        fee = rate.fee_for(weight_kg)
+        if station is not None:
+            fee = max(fee - station.pickup_discount, Decimal("0.00"))
+        return money(fee)
 
 
 # ---- Coupons -----------------------------------------------------------------------

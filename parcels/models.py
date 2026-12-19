@@ -46,7 +46,7 @@ class Rate(models.Model):
 
 
 class Hub(models.Model):
-    """A Wanzam office where senders can drop off parcels."""
+    """A Wanzam office where senders can drop off parcels and, if it's a pickup station, customers collect them."""
 
     name = models.CharField(max_length=80)
     city = models.CharField(max_length=80)
@@ -61,12 +61,45 @@ class Hub(models.Model):
                                     validators=[MinValueValidator(-180), MaxValueValidator(180)],
                                     help_text="e.g. -0.187000")
     is_active = models.BooleanField(default=True)
+    is_pickup_station = models.BooleanField(
+        "pickup station", default=False,
+        help_text="Customers can choose to collect shop orders and parcels here. Add a station officer to run it.",
+    )
+    pickup_discount = models.DecimalField(
+        "pickup discount", max_digits=8, decimal_places=2, default=0, validators=[MinValueValidator(0)],
+        help_text="Taken off the home delivery fee when the customer collects here instead.",
+    )
 
     class Meta:
         ordering = ["region", "city", "name"]
 
     def __str__(self):
         return f"{self.name} ({self.city})"
+
+    @classmethod
+    def stations(cls):
+        return cls.objects.filter(is_active=True, is_pickup_station=True)
+
+    @property
+    def collect_line(self):
+        """One line for texts and order pages: where and when to collect."""
+        return f"{self.name}, {self.address}, {self.city} ({self.opening_hours})"
+
+
+class StationOfficer(models.Model):
+    """Runs a pickup station: receives parcels that arrive and hands them to the customers who collect them."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="station_officer")
+    hub = models.ForeignKey(Hub, on_delete=models.PROTECT, related_name="officers",
+                            limit_choices_to={"is_pickup_station": True}, verbose_name="pickup station")
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["hub__name", "user__first_name"]
+        verbose_name = "station officer"
+
+    def __str__(self):
+        return f"{self.user} ({self.hub.name})"
 
 
 class Rider(models.Model):
@@ -117,6 +150,10 @@ class Parcel(models.Model):
         PICKUP = "pickup", "Pick up from my address"
         DROPOFF = "dropoff", "I'll drop it off at a Wanzam hub"
 
+    class DeliveryMethod(models.TextChoices):
+        DOOR = "door", "Deliver to the receiver's address"
+        STATION = "station", "Receiver collects it at a pickup station"
+
     class PaymentMethod(models.TextChoices):
         ONLINE = "online", "Pay now: Mobile Money / card"
         CASH_SENDER = "cash_sender", "Cash when the parcel is collected"
@@ -135,6 +172,7 @@ class Parcel(models.Model):
         PICKED_UP = "picked_up", "Picked up"
         IN_TRANSIT = "in_transit", "In transit"
         OUT_FOR_DELIVERY = "out_for_delivery", "Out for delivery"
+        AT_STATION = "at_station", "Ready at pickup station"
         DELIVERED = "delivered", "Delivered"
         FAILED_ATTEMPT = "failed_attempt", "Delivery attempt failed"
         RETURNED = "returned", "Returned to sender"
@@ -142,18 +180,21 @@ class Parcel(models.Model):
 
     S = Status
     # Allowed next steps. Anything else is refused.
+    # AT_STATION only for parcels going to a pickup station (checked in services.advance). A seller may drop
+    # a booked parcel at that station directly (BOOKED -> AT_STATION).
     NEXT = {
         S.AWAITING_PAYMENT: [S.BOOKED, S.CANCELLED],
-        S.BOOKED: [S.PICKED_UP, S.CANCELLED],
-        S.PICKED_UP: [S.IN_TRANSIT, S.OUT_FOR_DELIVERY],
-        S.IN_TRANSIT: [S.OUT_FOR_DELIVERY],
-        S.OUT_FOR_DELIVERY: [S.DELIVERED, S.FAILED_ATTEMPT],
+        S.BOOKED: [S.PICKED_UP, S.AT_STATION, S.CANCELLED],
+        S.PICKED_UP: [S.IN_TRANSIT, S.OUT_FOR_DELIVERY, S.AT_STATION],
+        S.IN_TRANSIT: [S.OUT_FOR_DELIVERY, S.AT_STATION],
+        S.OUT_FOR_DELIVERY: [S.DELIVERED, S.FAILED_ATTEMPT, S.AT_STATION],
         S.FAILED_ATTEMPT: [S.OUT_FOR_DELIVERY, S.RETURNED],
+        S.AT_STATION: [S.DELIVERED, S.RETURNED],
         S.DELIVERED: [],
         S.RETURNED: [],
         S.CANCELLED: [],
     }
-    ACTIVE = [S.BOOKED, S.PICKED_UP, S.IN_TRANSIT, S.OUT_FOR_DELIVERY, S.FAILED_ATTEMPT]
+    ACTIVE = [S.BOOKED, S.PICKED_UP, S.IN_TRANSIT, S.OUT_FOR_DELIVERY, S.FAILED_ATTEMPT, S.AT_STATION]
     FINISHED = [S.DELIVERED, S.RETURNED, S.CANCELLED]
 
     tracking_number = models.CharField(max_length=12, unique=True, default=new_tracking_number, editable=False)
@@ -179,6 +220,9 @@ class Parcel(models.Model):
     delivery_address = models.CharField(max_length=200)
     delivery_city = models.CharField(max_length=80)
     delivery_region = models.CharField(max_length=80)
+    delivery_method = models.CharField(max_length=10, choices=DeliveryMethod.choices, default=DeliveryMethod.DOOR)
+    delivery_hub = models.ForeignKey(Hub, null=True, blank=True, on_delete=models.PROTECT, related_name="incoming",
+                                     verbose_name="pickup station", help_text="Where the receiver collects it.")
 
     description = models.CharField("what's inside", max_length=200)
     size = models.CharField(max_length=10, choices=Size.choices, default=Size.SMALL)
@@ -200,6 +244,10 @@ class Parcel(models.Model):
     cash_collected_by = models.ForeignKey(
         Rider, null=True, blank=True, on_delete=models.SET_NULL, related_name="cash_parcels",
         help_text="Rider holding the cash for this parcel until it is handed in.",
+    )
+    cash_officer = models.ForeignKey(
+        StationOfficer, null=True, blank=True, on_delete=models.SET_NULL, related_name="cash_parcels",
+        verbose_name="cash collected by officer", help_text="Station officer holding the cash until it is handed in.",
     )
     order_cash = models.DecimalField(
         "cash for the shop order", max_digits=12, decimal_places=2, default=0,
@@ -240,6 +288,10 @@ class Parcel(models.Model):
     @property
     def is_paid(self):
         return self.payment_status in (self.PaymentStatus.PAID, self.PaymentStatus.COVERED)
+
+    @property
+    def to_station(self):
+        return self.delivery_method == self.DeliveryMethod.STATION and self.delivery_hub_id is not None
 
     @property
     def is_marketplace(self):
@@ -315,9 +367,10 @@ class ParcelEvent(models.Model):
 
 
 class CashHandIn(models.Model):
-    """Cash a rider gave to the office: covers a fixed set of parcels."""
+    """Cash a rider or station officer gave to the office: covers a fixed set of parcels."""
 
-    rider = models.ForeignKey(Rider, on_delete=models.PROTECT, related_name="handins")
+    rider = models.ForeignKey(Rider, null=True, blank=True, on_delete=models.PROTECT, related_name="handins")
+    officer = models.ForeignKey(StationOfficer, null=True, blank=True, on_delete=models.PROTECT, related_name="handins")
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     note = models.CharField(max_length=200, blank=True)
     received_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
@@ -329,7 +382,7 @@ class CashHandIn(models.Model):
         verbose_name = "cash hand-in"
 
     def __str__(self):
-        return f"{self.rider} handed in {self.amount} ({self.created_at:%d %b %Y})"
+        return f"{self.rider or self.officer} handed in {self.amount} ({self.created_at:%d %b %Y})"
 
 
 class RiderPayout(models.Model):

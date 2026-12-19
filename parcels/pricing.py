@@ -61,7 +61,10 @@ def insurance_fee(declared_value):
 
 
 def quote(*, pickup_city, pickup_region, delivery_city, delivery_region, size, weight_kg,
-          pickup_method=Parcel.PickupMethod.PICKUP, insured=False, declared_value=0):
+          pickup_method=Parcel.PickupMethod.PICKUP, insured=False, declared_value=0, delivery_hub=None):
+    """`delivery_hub`: the pickup station the receiver collects from (its discount comes off the delivery fee)."""
+    if delivery_hub is not None:
+        delivery_city, delivery_region = delivery_hub.city, delivery_hub.region
     route = route_for(pickup_city, pickup_region, delivery_city, delivery_region)
     rate = Rate.objects.filter(route=route).first()
     if rate is None:
@@ -69,6 +72,8 @@ def quote(*, pickup_city, pickup_region, delivery_city, delivery_region, size, w
     charged = max(Decimal(weight_kg), Decimal(str(Parcel.SIZE_MIN_KG.get(size, 0))))
     extra_kg = max(Decimal(0), charged - rate.included_kg)
     delivery = rate.base_fee + rate.per_extra_kg * math.ceil(extra_kg)  # each started kg counts
+    if delivery_hub is not None:
+        delivery = max(delivery - delivery_hub.pickup_discount, Decimal(0))
     return Quote(
         route=route,
         route_label=Route(route).label,
@@ -87,4 +92,5 @@ def quote_from(data):
         delivery_city=data["delivery_city"], delivery_region=data["delivery_region"],
         size=data["size"], weight_kg=data["weight_kg"], pickup_method=data["pickup_method"],
         insured=data.get("insured") or False, declared_value=data.get("declared_value") or 0,
+        delivery_hub=data.get("delivery_hub") if data.get("delivery_method") == Parcel.DeliveryMethod.STATION else None,
     )

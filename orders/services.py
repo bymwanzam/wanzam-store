@@ -73,7 +73,7 @@ def place_order(*, user, cart: Cart, details: dict, payment_method: str, expecte
         )
 
     weight = sum((p.weight_kg * qty for p, _, qty, _, _ in lines), Decimal("0"))
-    shipping = DeliveryRate.shipping_for(subtotal, details.get("region"), weight)
+    shipping = DeliveryRate.shipping_for(subtotal, details.get("region"), weight, details.get("pickup_station"))
     coupon, discount = None, Decimal("0.00")
     if coupon_code:
         try:

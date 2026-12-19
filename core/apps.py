@@ -6,7 +6,12 @@ class CoreConfig(AppConfig):
 
     def ready(self):
         from django.db import transaction
-        from django.db.models.signals import post_delete, post_save
+        from django.db.models.signals import post_delete, post_save, pre_save
+
+        from .images import shrink_before_save
+
+        # Shrink uploaded pictures (logos, product photos, banners) before they are saved.
+        pre_save.connect(shrink_before_save, dispatch_uid="shrink-uploaded-images")
 
         from .models import ContactPhone, SiteSettings
 

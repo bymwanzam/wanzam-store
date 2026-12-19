@@ -406,6 +406,8 @@ a.vx-line-img:hover img { transform: scale(1.06); }
   background: var(--vx-grad); color: #fff; box-shadow: 0 6px 14px rgba(236, 64, 122, .3);
 }
 .vx-pay-options { display: grid; gap: 12px; }
+.vx-ship-options { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin: 1rem 0; }
+[data-ship-for][hidden] { display: none; }
 .vx-pay {
   position: relative; display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 14px; cursor: pointer;
   border: 1.5px solid var(--vx-line); background: var(--vx-surface); transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;

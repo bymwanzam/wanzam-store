@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Seller guide · {{ SITE_NAME }}{% endblock %}
+{% block description %}How selling on {{ SITE_NAME }} works: listing products, accepting orders, sending items and getting paid.{% endblock %}
+{% block body_class %}privacy-page{% endblock %}
+{% block content %}
+<div class="container pv">
+  <header class="pv-head">
+    <p class="pv-eyebrow">For sellers</p>
+    <h1>Seller guide</h1>
+    <p class="pv-lead">Everything you need to know to sell on {{ SITE_NAME }}: how to list your products, accept orders, get them to your customers and get paid.</p>
+    <p class="pv-updated">
+      {% if user.is_authenticated and user.store_or_none %}<a class="btn btn-sm" href="{% url 'stores:dashboard' %}">Go to your dashboard</a>
+      {% elif user.is_authenticated %}<a class="btn btn-sm" href="{% url 'stores:apply' %}">Open my store</a>
+      {% else %}<a class="btn btn-sm" href="{% url 'accounts:signup' %}?next={% url 'stores:apply' %}">Create an account to start</a>{% endif %}
+    </p>
+  </header>
+
+  <div class="pv-layout">
+    <nav class="pv-toc" aria-label="On this page">
+      <p>On this page</p>
+      <ol>
+        <li><a href="#at-a-glance">At a glance</a></li>
+        <li><a href="#products">List your products</a></li>
+        <li><a href="#new-order">When an order comes in</a></li>
+        <li><a href="#accept">Accept or cancel</a></li>
+        <li><a href="#send">Send the item</a></li>
+        {% if has_stations %}<li><a href="#stations">Pickup station orders</a></li>{% endif %}
+        <li><a href="#cash">Cash on delivery</a></li>
+        <li><a href="#paid">Getting paid</a></li>
+        <li><a href="#score">Your seller score</a></li>
+        <li><a href="#tips">Tips</a></li>
+        <li><a href="#help">Need help?</a></li>
+      </ol>
+    </nav>
+
+    <article class="card prose pv-body">
+      <section id="at-a-glance">
+        <h2>At a glance</h2>
+        <ol>
+          <li><strong>An order arrives.</strong> We text and email you.</li>
+          <li><strong>Accept it</strong> on the order page.</li>
+          <li><strong>Send it</strong> with {{ SITE_NAME }} Parcels, or deliver it yourself.</li>
+          <li><strong>The customer gets it.</strong> The order updates to Delivered.</li>
+          <li><strong>You get paid</strong> {{ hold_days }} day{{ hold_days|pluralize }} after delivery, less our {{ commission }}% commission.</li>
+        </ol>
+      </section>
+
+      <section id="products">
+        <h2>1. List your products</h2>
+        <p>In your dashboard, open <strong>Products › Add product</strong>. For each product, fill in:</p>
+        <ul>
+          <li><strong>Name, category and price.</strong> Add a "price before discount" to show a sale.</li>
+          <li><strong>Stock.</strong> We stop selling when it reaches zero, so keep it up to date.</li>
+          <li><strong>Weight (kg).</strong> The packed weight of one item. Delivery is priced by weight and region, so enter it accurately: a phone is about 0.3 kg, a microwave about 12 kg.</li>
+          <li><strong>Warranty</strong>, if there is one, e.g. "1 year warranty". It shows on the product page.</li>
+          <li><strong>Options</strong> such as size or colour, each with its own stock and, if you like, its own price.</li>
+          <li><strong>Photos.</strong> A clear main photo and up to 8 extra ones. Large photos are made smaller automatically so your page loads fast.</li>
+        </ul>
+      </section>
+
+      <section id="new-order">
+        <h2>2. When an order comes in</h2>
+        <ul>
+          <li>We send you a <strong>text and an email</strong> with the items, what you will earn, and a link to the order.</li>
+          <li><strong>Cash on delivery</strong> orders reach you straight away. <strong>Mobile Money and card</strong> orders reach you once the customer has paid, so you never prepare an unpaid order.</li>
+          <li>All your orders are under <strong>Dashboard › Orders</strong>. If a customer buys from several sellers at once, you only see your own items.</li>
+        </ul>
+        <p>If you get a text saying an order was <strong>cancelled</strong>, do not send it.</p>
+      </section>
+
+      <section id="accept">
+        <h2>3. Accept or cancel</h2>
+        <p>Open the order. Next to each of your items:</p>
+        <ul>
+          <li><strong>Accept:</strong> you have it and will send it. Do this quickly; customers can cancel an order until a seller accepts it.</li>
+          <li><strong>Cancel:</strong> only if you really can't supply it (for example, it is out of stock). The stock goes back, and the customer is told. Cancelling counts against your seller score, so keep your stock numbers right instead.</li>
+        </ul>
+      </section>
+
+      <section id="send">
+        <h2>4. Send the item</h2>
+        <h3>Option A: {{ SITE_NAME }} Parcels (recommended)</h3>
+        <ol>
+          <li>After accepting, click <strong>Ship with {{ SITE_NAME }} Parcels</strong> on the order page.</li>
+          <li>The booking is filled in for you: the customer's name, phone, address and your items. Check it.</li>
+          <li>Choose <strong>rider pickup</strong> (a rider comes to collect it from you) or <strong>drop-off</strong> (you bring it to one of our hubs).</li>
+          <li>Pack it well. Open the parcel page, print the <strong>label</strong> and stick it on the package.</li>
+        </ol>
+        <p><strong>You pay nothing for delivery.</strong> The customer already paid the delivery fee with the order. From here, the order updates by itself: it shows <em>Shipped</em> when the rider collects it and <em>Delivered</em> when the customer receives it, and the customer is texted at each step.</p>
+
+        <h3>Option B: deliver it yourself</h3>
+        <ol>
+          <li>Accept the item.</li>
+          <li>Click <strong>Mark shipped</strong> when it leaves. The customer is texted that it is on its way.</li>
+          <li>Click <strong>Mark delivered</strong> once the customer has it.</li>
+        </ol>
+        <p>Always mark items delivered: you are only paid for delivered items.</p>
+      </section>
+
+      {% if has_stations %}
+      <section id="stations">
+        <h2>Pickup station orders</h2>
+        <p>Some customers choose to collect their order at a {{ SITE_NAME }} pickup station. The order page then says <em>"The customer collects at …"</em>.</p>
+        <ul>
+          <li>These orders must be sent with <strong>{{ SITE_NAME }} Parcels</strong>. The booking is already addressed to the station.</li>
+          <li>Choose rider pickup, or choose drop-off and bring it to the station yourself.</li>
+          <li>The station officer confirms it has arrived, texts the customer, and hands it over after checking their ID.</li>
+        </ul>
+      </section>
+      {% endif %}
+
+      <section id="cash">
+        <h2>5. Cash on delivery</h2>
+        <ul>
+          <li>With {{ SITE_NAME }} Parcels, our rider (or the station officer) collects the cash from the customer. You don't handle it.</li>
+          <li>If you deliver yourself and collect cash, hand it in to {{ SITE_NAME }} so the order can be marked paid. Your earnings are paid out once the cash has reached us.</li>
+        </ul>
+      </section>
+
+      <section id="paid">
+        <h2>6. Getting paid</h2>
+        <ul>
+          <li>Add your <strong>Mobile Money or bank details</strong> in <strong>Dashboard › Store settings</strong>. We can't pay you without them.</li>
+          <li>An item can be paid once it was <strong>delivered at least {{ hold_days }} day{{ hold_days|pluralize }} ago</strong> (time for any complaints) and the order is paid.</li>
+          <li>You receive the item's price <strong>minus our {{ commission }}% commission</strong>. Delivery fees are not part of your earnings; they pay for the delivery.</li>
+          <li>See every payment under <strong>Dashboard › Payouts</strong>.</li>
+        </ul>
+      </section>
+
+      <section id="score">
+        <h2>7. Your seller score</h2>
+        <p>Once you have a few orders, your product pages show how you are doing, and customers look at it before they buy:</p>
+        <ul>
+          <li><strong>Seller score:</strong> the share of your orders you delivered rather than cancelled.</li>
+          <li><strong>Delivery speed:</strong> how many days your orders take to arrive.</li>
+          <li><strong>Cancellation rate:</strong> how often you cancel. Cancellations made by customers don't count against you.</li>
+          <li><strong>Customer rating:</strong> the average of your product reviews.</li>
+        </ul>
+      </section>
+
+      <section id="tips">
+        <h2>Tips for more sales</h2>
+        <ul>
+          <li>Accept and send orders the same day.</li>
+          <li>Keep stock numbers right so you never have to cancel.</li>
+          <li>Use clear, bright photos on a plain background, and describe the product honestly.</li>
+          <li>Enter the real weight, so customers see the right delivery fee.</li>
+          <li>Pack items well, especially anything fragile.</li>
+        </ul>
+      </section>
+
+      <section id="help">
+        <h2>Need help?</h2>
+        <p>Visit our <a href="{% url 'core:help' %}">Help centre</a> or <a href="{% url 'core:contact' %}">contact us</a>{% with phone=contact_phones.0 %}{% if phone %}, or call <a href="tel:{{ phone.tel }}">{{ phone.number }}</a>{% endif %}{% endwith %}.</p>
+      </section>
+    </article>
+  </div>
+</div>
+{% endblock %}

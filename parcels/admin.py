@@ -3,10 +3,12 @@ from decimal import Decimal, InvalidOperation
 from django.contrib import admin, messages
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
-from django.urls import path
+from django.urls import path, reverse
+from django.utils.html import format_html
 
 from . import services, settlements
-from .models import BusinessAccount, CashHandIn, Hub, Invoice, Parcel, ParcelEvent, Rate, Rider, RiderPayout
+from .models import (BusinessAccount, CashHandIn, Hub, Invoice, Parcel, ParcelEvent, Rate, Rider, RiderPayout,
+                     StationOfficer)
 
 
 @admin.register(Rate)
@@ -17,9 +19,10 @@ class RateAdmin(admin.ModelAdmin):
 
 @admin.register(Hub)
 class HubAdmin(admin.ModelAdmin):
-    list_display = ["name", "city", "region", "phone", "opening_hours", "is_active"]
-    list_filter = ["region", "is_active"]
-    list_editable = ["is_active"]
+    list_display = ["name", "city", "region", "phone", "opening_hours", "is_pickup_station", "pickup_discount", "is_active"]
+    list_filter = ["region", "is_active", "is_pickup_station"]
+    list_editable = ["is_pickup_station", "pickup_discount", "is_active"]
+    search_fields = ["name", "city"]
 
 
 def _decimal(value):
@@ -87,15 +90,60 @@ class RiderAdmin(admin.ModelAdmin):
         })
 
 
+@admin.register(StationOfficer)
+class StationOfficerAdmin(admin.ModelAdmin):
+    """Officers run pickup stations. Their page is /parcels/station/ (linked in the site header once signed in)."""
+
+    list_display = ["user", "hub", "cash_held", "settle_link", "is_active"]
+    list_filter = ["hub", "is_active"]
+    autocomplete_fields = ["user", "hub"]
+
+    @admin.display(description="cash held")
+    def cash_held(self, obj):
+        cash = settlements.officer_summary(obj)["cash"]
+        return f"{cash:,.2f}" if cash else "-"
+
+    @admin.display(description="cash hand-in")
+    def settle_link(self, obj):
+        url = reverse("admin:parcels_stationofficer_settle", args=[obj.pk])
+        return format_html('<a href="{}">Record cash</a>', url)
+
+    def get_urls(self):
+        view = self.admin_site.admin_view
+        return [path("<int:officer_id>/settle/", view(self.settle_view), name="parcels_stationofficer_settle")] \
+            + super().get_urls()
+
+    def settle_view(self, request, officer_id):
+        officer = get_object_or_404(StationOfficer.objects.select_related("user", "hub"), pk=officer_id)
+        if request.method == "POST":
+            if not request.user.has_perm("parcels.add_cashhandin"):
+                messages.error(request, "You don't have permission to do that.")
+            else:
+                try:
+                    handin = settlements.record_officer_handin(
+                        officer, by=request.user, expected_amount=_decimal(request.POST.get("expected_amount")),
+                        note=request.POST.get("note", ""))
+                    messages.success(request, f"Recorded {handin.amount} in cash from {officer}.")
+                except settlements.SettlementError as exc:
+                    messages.error(request, str(exc))
+            return redirect("admin:parcels_stationofficer_settle", officer_id=officer.pk)
+        return TemplateResponse(request, "admin/parcels/stationofficer/settle.html", {
+            **self.admin_site.each_context(request), "opts": self.model._meta, "title": f"Cash from {officer}",
+            "officer": officer, "summary": settlements.officer_summary(officer),
+            "cash_parcels": settlements.officer_cash_held(officer).select_related("order").order_by("delivered_at", "pk"),
+            "handins": officer.handins.all()[:10],
+        })
+
+
 @admin.register(CashHandIn)
 class CashHandInAdmin(admin.ModelAdmin):
-    list_display = ["rider", "amount", "created_at", "received_by"]
-    list_filter = ["created_at", "rider"]
-    readonly_fields = ["rider", "amount", "received_by", "created_at"]
+    list_display = ["__str__", "amount", "created_at", "received_by"]
+    list_filter = ["created_at", "rider", "officer"]
+    readonly_fields = ["rider", "officer", "amount", "received_by", "created_at"]
     fields = readonly_fields + ["note"]
 
     def has_add_permission(self, request):
-        return False  # recorded from Riders > Cash and pay, which works out the amount
+        return False  # recorded from Riders > Cash and pay (or a station officer's page), which works out the amount
 
     def has_delete_permission(self, request, obj=None):
         return False
@@ -130,7 +178,8 @@ class EventInline(admin.TabularInline):
 class ParcelAdmin(admin.ModelAdmin):
     list_display = ["tracking_number", "sender_name", "pickup_city", "delivery_city", "receiver_name",
                     "total", "payment_method", "payment_status", "status", "rider", "created_at"]
-    list_filter = ["status", "payment_status", "payment_method", "route", "pickup_method", "created_at"]
+    list_filter = ["status", "payment_status", "payment_method", "route", "pickup_method", "delivery_method",
+                   "delivery_hub", "created_at"]
     search_fields = ["tracking_number", "sender_name", "sender_phone", "receiver_name", "receiver_phone", "order__number"]
     date_hierarchy = "created_at"
     raw_id_fields = ["sender", "order", "store"]
@@ -157,12 +206,12 @@ class ParcelAdmin(admin.ModelAdmin):
                            "business", "invoice"]}),
         ("Sender", {"fields": ["sender_name", "sender_phone", "sender_email", "pickup_method", "dropoff_hub",
                                "pickup_address", "pickup_city", "pickup_region"]}),
-        ("Receiver", {"fields": ["receiver_name", "receiver_phone", "receiver_email", "delivery_address",
-                                 "delivery_city", "delivery_region", "instructions"]}),
+        ("Receiver", {"fields": ["receiver_name", "receiver_phone", "receiver_email", "delivery_method", "delivery_hub",
+                                 "delivery_address", "delivery_city", "delivery_region", "instructions"]}),
         ("Parcel", {"fields": ["description", "size", "weight_kg", "fragile", "declared_value", "insured"]}),
         ("Price and payment", {"fields": ["route", "charged_weight_kg", "delivery_fee", "pickup_fee", "insurance_fee",
                                           "total", "payment_method", "payment_status", "paid_at", "order_cash",
-                                          "cash_collected", "cash_collected_by", "cash_handin"]}),
+                                          "cash_collected", "cash_collected_by", "cash_officer", "cash_handin"]}),
         ("Delivery", {"fields": ["received_by", "proof_photo", "delivered_at", "created_at", "updated_at"]}),
     ]
 

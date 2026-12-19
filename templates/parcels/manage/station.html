@@ -1,0 +1,101 @@
+{% extends "parcels/manage/_layout.html" %}{% load static shop %}
+{% block ops_title %}{{ hub.name }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/parcels.css' %}">{% endblock %}
+{% block ops %}
+<section class="vx-hero vx-hero-teal">
+  <div>
+    <p class="vx-eyebrow">{% now "l, j F Y" %} · Pickup station</p>
+    <h1>{{ hub.name }}</h1>
+    <p class="vx-hero-sub">{{ hub.address }}, {{ hub.city }} · {{ hub.opening_hours }}</p>
+  </div>
+  <div class="vx-hero-actions">
+    <a class="vx-btn vx-btn-light" href="{% url 'parcels:track' %}">{% include "partials/icon.html" with name="search" %} Track a parcel</a>
+  </div>
+</section>
+
+<section class="vx-kpis" aria-label="Key figures">
+  <div class="vx-kpi vx-kpi-teal">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="box" %}</span>
+    <span class="vx-kpi-label">Waiting for collection</span><span class="vx-kpi-value">{{ waiting|length }}</span><span class="vx-kpi-foot">On your shelves now</span>
+  </div>
+  <div class="vx-kpi vx-kpi-violet">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="truck" %}</span>
+    <span class="vx-kpi-label">On the way to you</span><span class="vx-kpi-value">{{ coming|length }}</span><span class="vx-kpi-foot">Receive them as they arrive</span>
+  </div>
+  <div class="vx-kpi vx-kpi-pink">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="user" %}</span>
+    <span class="vx-kpi-label">Collected today</span><span class="vx-kpi-value">{{ collected|length }}</span><span class="vx-kpi-foot">Handed to customers</span>
+  </div>
+  <div class="vx-kpi vx-kpi-orange">
+    <span class="vx-kpi-icon">{% include "partials/icon.html" with name="phone" %}</span>
+    <span class="vx-kpi-label">Cash with you</span><span class="vx-kpi-value">{{ money.cash|money }}</span><span class="vx-kpi-foot">{% if money.cash %}From {{ money.cash_parcels }} parcel{{ money.cash_parcels|pluralize }}. Hand it in to the office.{% else %}Nothing to hand in{% endif %}</span>
+  </div>
+</section>
+
+<form class="vx-card ops-filter" method="get">
+  <span class="ops-search">{% include "partials/icon.html" with name="search" %}<input type="search" name="q" value="{{ q }}" placeholder="Tracking number, order number, name or phone" aria-label="Find a parcel"></span>
+  <button class="btn btn-brand btn-sm" type="submit">Find</button>
+  {% if q %}<a class="vx-link" href="{% url 'parcels:station' %}">Show all</a>{% endif %}
+</form>
+
+<div class="vx-card ops-jobs">
+  <div class="vx-card-head"><h2>Waiting for collection</h2><span class="vx-muted">Oldest first</span></div>
+  {% if waiting %}
+  <ul class="st-list">
+    {% for p in waiting %}
+    <li class="st-item">
+      <div class="st-head">
+        <span><strong class="ops-no">{{ p.tracking_number }}</strong>{% if p.order %} <span class="vx-sub">Order {{ p.order.number }}</span>{% endif %}</span>
+        <span class="vx-sub">Here since {{ p.updated_at|date:"j M, H:i" }}</span>
+      </div>
+      <p class="st-who"><b>{{ p.receiver_name }}</b> · <a href="tel:{{ p.receiver_phone }}">{{ p.receiver_phone }}</a><span class="vx-sub"> · {{ p.description }}</span></p>
+      {% if p.cash_at_delivery %}<p class="ops-cash">Collect {{ p.cash_at_delivery|money }} in cash</p>{% endif %}
+      <form method="post" class="st-handover">{% csrf_token %}
+        <input type="hidden" name="action" value="handover"><input type="hidden" name="number" value="{{ p.tracking_number }}">
+        <label class="st-field"><span>Collected by (name on their ID)</span><input type="text" name="received_by" required maxlength="120" value="{{ p.receiver_name }}"></label>
+        <label class="st-check"><input type="checkbox" name="checked" value="1" required> I checked their ID, and their phone number matches {{ p.receiver_phone }}</label>
+        {% if p.cash_at_delivery %}<label class="st-check"><input type="checkbox" name="cash_taken" value="1" required> I collected {{ p.cash_at_delivery|money }} in cash</label>{% endif %}
+        <button class="btn btn-brand btn-sm" type="submit">Hand over</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="vx-empty-mini">{% include "partials/icon.html" with name="box" %}<p>{% if q %}Nothing waiting matches "{{ q }}".{% else %}Nothing waiting for collection.{% endif %}</p></div>
+  {% endif %}
+</div>
+
+<div class="vx-card ops-jobs">
+  <div class="vx-card-head"><h2>On the way to you</h2><span class="vx-muted">Receive each one when it arrives</span></div>
+  {% if coming %}
+  <ul class="st-list">
+    {% for p in coming %}
+    <li class="st-item st-row">
+      <span>
+        <strong class="ops-no">{{ p.tracking_number }}</strong>{% if p.order %} <span class="vx-sub">Order {{ p.order.number }}</span>{% endif %}
+        <span class="st-who"><b>For {{ p.receiver_name }}</b> · {{ p.receiver_phone }}<span class="vx-sub"> · From {{ p.sender_name }} · {{ p.description }}</span></span>
+      </span>
+      <span class="pill {{ p.status }}">{{ p.get_status_display }}</span>
+      <form method="post">{% csrf_token %}
+        <input type="hidden" name="action" value="receive"><input type="hidden" name="number" value="{{ p.tracking_number }}">
+        <button class="btn btn-ghost btn-sm" type="submit">Received at station</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="vx-empty-mini">{% include "partials/icon.html" with name="truck" %}<p>Nothing on the way right now.</p></div>
+  {% endif %}
+</div>
+
+{% if collected %}
+<div class="vx-card ops-jobs">
+  <div class="vx-card-head"><h2>Collected today</h2></div>
+  <ul class="st-list">
+    {% for p in collected %}
+    <li class="st-item st-row"><span><strong class="ops-no">{{ p.tracking_number }}</strong> <span class="vx-sub">by {{ p.received_by }} at {{ p.delivered_at|date:"H:i" }}</span></span>{% if p.cash_collected %}<span class="ops-cash">{{ p.cash_collected|money }} cash</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endblock %}

@@ -56,7 +56,8 @@
       </div>
       {% endif %}
       <div class="card">
-        <h3>Delivery to</h3>
+        <h3>{% if order.pickup_station %}Collect at{% else %}Delivery to{% endif %}</h3>
+        {% if order.pickup_station %}<p class="small muted" style="margin:0 0 .5rem">{{ order.pickup_station.collect_line }}. Bring your ID. We'll text you when it's ready.</p>{% endif %}
         <p style="margin:0">{{ order.full_name }}<br>{{ order.address }}<br>{{ order.city }}{% if order.region %}, {{ order.region }}{% endif %}<br>{{ order.phone }}</p>
         {% if order.notes %}<p class="small muted" style="margin:.6rem 0 0">Note: {{ order.notes }}</p>{% endif %}
       </div>

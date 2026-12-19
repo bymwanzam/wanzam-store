@@ -38,10 +38,13 @@ def redirect_uri() -> str:
     return settings.SITE_URL + reverse("accounts:google_callback")
 
 
-def start(session, next_url="") -> str:
-    """Remember state/nonce for this visitor and return Google's sign-in address."""
+def start(session, next_url="", app="") -> str:
+    """Remember state/nonce for this visitor and return Google's sign-in address.
+
+    `app` is the Android app's secret for this sign-in (see accounts.views.app_login), or "".
+    """
     state, nonce = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
-    session[SESSION_KEY] = {"state": state, "nonce": nonce, "next": next_url, "at": int(time.time())}
+    session[SESSION_KEY] = {"state": state, "nonce": nonce, "next": next_url, "app": app, "at": int(time.time())}
     params = {
         "client_id": settings.GOOGLE_CLIENT_ID,
         "redirect_uri": redirect_uri(),
@@ -110,4 +113,5 @@ def finish(session, *, state, code) -> dict:
         "first_name": str(claims.get("given_name") or "")[:150],
         "last_name": str(claims.get("family_name") or "")[:150],
         "next": saved.get("next") or "",
+        "app": saved.get("app") or "",
     }

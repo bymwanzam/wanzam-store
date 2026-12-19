@@ -10,3 +10,8 @@ sent_emails/
 sent_sms/
 dist/
 logs/
+
+# Android app build output and signing key (back the key up somewhere safe!)
+android/build/
+android/keystore/
+android/icon-512.png

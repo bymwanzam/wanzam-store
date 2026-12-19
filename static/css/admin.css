@@ -552,7 +552,9 @@ body.login #header .wz-brand-text strong { color: var(--body-loud-color); }
   .wz-grid-2 { grid-template-columns: 1fr; }
 }
 @media (max-width: 767px) {
-  #header { padding: 10px 16px; position: static; }
+  /* Not sticky on phones, but still positioned so the ::after gradient line stays under the header
+     (with position: static it was placed against the page and floated mid-screen). */
+  #header { padding: 10px 16px; position: relative; }
   #content, .wz-dashboard #content { padding: 14px 14px 32px; }
   .breadcrumbs { padding: 14px 16px 0; }
   .wz-hero { padding: 22px 20px; border-radius: 18px; }

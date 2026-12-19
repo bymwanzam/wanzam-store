@@ -25,8 +25,11 @@ class GoogleSignInTests(TestCase):
     def setUp(self):
         self.client.defaults["HTTP_HOST"] = "shop.test"  # the SITE_URL host, where Google sends people back
 
-    def start(self, next_url=""):
-        resp = self.client.get(reverse("accounts:google_start"), {"next": next_url} if next_url else {})
+    def start(self, next_url="", app=""):
+        params = {"next": next_url} if next_url else {}
+        if app:
+            params["app"] = app
+        resp = self.client.get(reverse("accounts:google_start"), params)
         self.assertEqual(resp.status_code, 302)
         query = parse_qs(urlparse(resp["Location"]).query)
         self.assertEqual(query["redirect_uri"], ["https://shop.test/accounts/google/callback/"])
@@ -132,6 +135,60 @@ class GoogleSignInTests(TestCase):
         self.assertEqual(resp["Location"], "https://shop.test/accounts/google/?next=%2Fcart%2F")
         resp = self.client.get(reverse("accounts:google_start"))
         self.assertTrue(resp["Location"].startswith("https://accounts.google.com/"))
+
+    # --- started from the Android app ---
+    APP = "app-secret-0123456789abcdef"
+
+    def app_pass(self, resp):
+        """The pass the browser page hands back to the app."""
+        self.assertEqual(resp.status_code, 200)
+        link = resp.context["deep_link"]
+        self.assertTrue(link.startswith("blessmarket://auth?token="))
+        self.assertIn("package=store.blessmarket.app", resp.context["intent_link"])
+        return parse_qs(urlparse(link).query)["token"][0]
+
+    def test_app_sign_in_hands_back_to_the_app(self):
+        state, nonce = self.start(next_url="/cart/", app=self.APP)
+        resp, _ = self.come_back(state, nonce)
+        token = self.app_pass(resp)
+        self.assertEqual(self.signed_in_as(), 0)  # the browser itself is not signed in
+        user = User.objects.get(email="ama@gmail.com")
+
+        self.client.logout()  # the app's own window has its own cookies
+        resp = self.client.get(reverse("accounts:app_login"), {"token": token, "n": self.APP})
+        self.assertRedirects(resp, "/cart/", fetch_redirect_response=False)
+        self.assertEqual(self.signed_in_as(), user.pk)
+
+        # works only once
+        self.client.logout()
+        self.client.get(reverse("accounts:app_login"), {"token": token, "n": self.APP})
+        self.assertEqual(self.signed_in_as(), 0)
+
+    def test_app_pass_needs_the_apps_secret(self):
+        state, nonce = self.start(app=self.APP)
+        resp, _ = self.come_back(state, nonce)
+        token = self.app_pass(resp)
+        for n in ("", "someone-elses-secret-123"):
+            resp = self.client.get(reverse("accounts:app_login"), {"token": token, "n": n})
+            self.assertRedirects(resp, reverse("accounts:login"), fetch_redirect_response=False)
+            self.assertEqual(self.signed_in_as(), 0)
+
+    def test_app_pass_expires_and_cannot_be_forged(self):
+        state, nonce = self.start(app=self.APP)
+        resp, _ = self.come_back(state, nonce)
+        token = self.app_pass(resp)
+        later = time.time() + 301
+        with mock.patch("django.core.signing.time.time", return_value=later):
+            self.client.get(reverse("accounts:app_login"), {"token": token, "n": self.APP})
+        self.assertEqual(self.signed_in_as(), 0)
+        self.client.get(reverse("accounts:app_login"), {"token": token[:-2] + "xx", "n": self.APP})
+        self.assertEqual(self.signed_in_as(), 0)
+
+    def test_malformed_app_secret_means_a_normal_sign_in(self):
+        state, nonce = self.start(app="short")
+        resp, _ = self.come_back(state, nonce)
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(self.signed_in_as(), User.objects.get().pk)
 
 
 class OneAddressTests(TestCase):

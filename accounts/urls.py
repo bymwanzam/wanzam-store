@@ -14,6 +14,7 @@ urlpatterns = [
     path("profile/", views.profile, name="profile"),
     path("google/", views.google_start, name="google_start"),
     path("google/callback/", views.google_callback, name="google_callback"),
+    path("app-login/", views.app_login, name="app_login"),
 
     # Forgotten password: request a link by email, then choose a new password.
     path("password/reset/", views.ResetPasswordView.as_view(), name="password_reset"),

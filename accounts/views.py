@@ -1,4 +1,5 @@
-from urllib.parse import urlsplit
+import re
+from urllib.parse import urlencode, urlsplit
 
 from django.contrib import messages
 from django.contrib.auth import login
@@ -7,6 +8,8 @@ from django.views.decorators.http import require_POST
 from django.contrib.auth.decorators import login_required
 from django.conf import settings
 from django.contrib.auth.views import LoginView, PasswordResetView
+from django.core import signing
+from django.utils.crypto import constant_time_compare
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -148,7 +151,9 @@ def google_start(request):
     site_host = urlsplit(settings.SITE_URL).netloc
     if site_host and request.get_host() != site_host:
         return redirect(settings.SITE_URL + request.get_full_path())
-    return redirect(google.start(request.session, _safe_next(request, request.GET.get("next", ""))))
+    app = request.GET.get("app", "")
+    app = app if APP_SECRET_RE.fullmatch(app) else ""
+    return redirect(google.start(request.session, _safe_next(request, request.GET.get("next", "")), app=app))
 
 
 def google_callback(request):
@@ -179,7 +184,54 @@ def google_callback(request):
         messages.error(request, "This account has been switched off. Contact us if you think that's a mistake.")
         return redirect("accounts:login")
 
+    if info["app"]:
+        # Started from the Android app: this page is open in the phone's browser, not the app.
+        # Hand the app a short-lived pass it can trade for a session (see app_login).
+        token = signing.dumps({"u": user.pk, "a": info["app"], "l": _login_stamp(user),
+                               "n": info["next"], "new": created}, salt=APP_LOGIN_SALT)
+        deep_link = "blessmarket://auth?" + urlencode({"token": token})
+        intent_link = ("intent://auth?" + urlencode({"token": token})
+                       + "#Intent;scheme=blessmarket;package=" + APP_PACKAGE + ";end")
+        return render(request, "accounts/app_return.html", {"deep_link": deep_link, "intent_link": intent_link})
+
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     if created:
         messages.success(request, f"Welcome to {SiteSettings.name()}, {user.first_name or user.email}!")
     return redirect(_safe_next(request, info["next"]) or "core:home")
+
+
+# --- Google sign-in from the Android app ---
+# The app opens /accounts/google/?app=<secret> in the phone's browser, which already holds the phone's
+# Google accounts. After Google, the callback sends the browser back to the app with a signed pass;
+# the app opens /accounts/app-login/?token=<pass>&n=<secret> in its own window to get the session.
+# The pass only works with the secret the app kept to itself, for a few minutes, and only once
+# (it names the user's last_login, which signing in changes).
+APP_PACKAGE = "store.blessmarket.app"
+APP_LOGIN_SALT = "accounts.app-login"
+APP_LOGIN_MAX_AGE = 300
+APP_SECRET_RE = re.compile(r"[A-Za-z0-9_-]{16,64}")
+
+
+def _login_stamp(user):
+    return user.last_login.isoformat() if user.last_login else ""
+
+
+def app_login(request):
+    """The Android app trades the pass from google_callback for a signed-in session."""
+    try:
+        data = signing.loads(request.GET.get("token", ""), salt=APP_LOGIN_SALT, max_age=APP_LOGIN_MAX_AGE)
+    except signing.BadSignature:  # includes expired
+        messages.error(request, "That sign-in has expired. Please try again.")
+        return redirect("accounts:login")
+    user = User.objects.filter(pk=data.get("u")).first()
+    if (user is None or not constant_time_compare(str(data.get("a", "")), request.GET.get("n", ""))
+            or data.get("l") != _login_stamp(user)):
+        messages.error(request, "That sign-in link isn't valid any more. Please try again.")
+        return redirect("accounts:login")
+    if not user.is_active:
+        messages.error(request, "This account has been switched off. Contact us if you think that's a mistake.")
+        return redirect("accounts:login")
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    if data.get("new"):
+        messages.success(request, f"Welcome to {SiteSettings.name()}, {user.first_name or user.email}!")
+    return redirect(_safe_next(request, data.get("n") or "") or "core:home")

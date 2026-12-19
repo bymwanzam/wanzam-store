@@ -1,0 +1,14 @@
+{% extends "accounts/_auth_layout.html" %}
+{% block title %}Back to the app · {{ SITE_NAME }}{% endblock %}
+{% block auth %}
+{# Shown in the phone's browser after Google sign-in started from the Android app. #}
+<div class="auth-head">
+  <h1>You're signed in</h1>
+  <p class="vx-muted">Taking you back to the {{ SITE_NAME }} app…</p>
+</div>
+<a class="btn btn-block" id="back-to-app" href="{{ intent_link }}">Open the {{ SITE_NAME }} app</a>
+<p class="auth-tip">If the app doesn't open by itself, tap the button above. This link works once and only for a few minutes.</p>
+<script>
+  setTimeout(function () { window.location.replace("{{ deep_link|escapejs }}"); }, 300);
+</script>
+{% endblock %}

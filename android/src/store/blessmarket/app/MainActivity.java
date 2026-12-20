@@ -52,6 +52,7 @@ public class MainActivity extends Activity {
     private static final String CHROME = "com.android.chrome";
 
     private WebView webView;
+    private GestureLayout root;
     private ProgressBar progress;
     private View offlineView;
     private ValueCallback<Uri[]> fileCallback;
@@ -67,10 +68,19 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.WHITE);
-
         webView = new WebView(this);
+        root = new GestureLayout(this, webView, new GestureLayout.Listener() {
+            @Override public void onRefresh() {
+                if (offlineView.getVisibility() == View.VISIBLE) {
+                    webView.loadUrl(failedUrl != null ? failedUrl : HOME_URL);
+                } else {
+                    webView.reload();
+                }
+            }
+            @Override public void onBack() { goBackOrLeave(); }
+            @Override public boolean coverShowing() { return offlineView.getVisibility() == View.VISIBLE; }
+        });
+        root.setBackgroundColor(Color.WHITE);
         root.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -260,6 +270,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 progress.setVisibility(View.GONE);
+                root.setRefreshing(false);
                 if (!pageError) offlineView.setVisibility(View.GONE);
                 CookieManager.getInstance().flush();
             }
@@ -270,6 +281,7 @@ public class MainActivity extends Activity {
                     pageError = true;
                     failedUrl = request.getUrl().toString();
                     offlineView.setVisibility(View.VISIBLE);
+                    root.setRefreshing(false);
                 }
             }
 
@@ -479,6 +491,16 @@ public class MainActivity extends Activity {
             webView.goBack();
         } else {
             super.onBackPressed();
+        }
+    }
+
+    /** The in-app edge swipe: back a page, or on the first page put the app away like Android does. */
+    private void goBackOrLeave() {
+        if (webView.canGoBack()) {
+            webView.goBack();
+            updateBackCallback();
+        } else {
+            moveTaskToBack(true);
         }
     }
 

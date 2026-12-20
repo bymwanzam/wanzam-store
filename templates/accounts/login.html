@@ -3,7 +3,7 @@
 {% block auth %}
 <div class="auth-head">
   <h1>Welcome back</h1>
-  <p class="vx-muted">Sign in to track orders and check out faster.</p>
+  <p class="vx-muted">Sign in to shop, track your orders or manage your store.</p>
 </div>
 {% if GOOGLE_SIGN_IN %}
 <a class="btn btn-ghost btn-block auth-google" href="{% url 'accounts:google_start' %}{% if next %}?next={{ next|urlencode }}{% endif %}">

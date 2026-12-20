@@ -120,6 +120,9 @@ a:link, a:visited { transition: color .15s ease; }
 #header {
   position: sticky; top: 0; z-index: 30;
   padding: 12px 28px; min-height: 64px; box-sizing: border-box;
+  /* #container is a flex column: without this the min-height let the header shrink to 64px
+     and its links spilled over the page on phones. */
+  flex-shrink: 0;
   background: var(--wz-ink);
   background-image: radial-gradient(900px 120px at 0% 0%, rgba(236, 64, 122, .28), transparent 60%),
                     radial-gradient(700px 120px at 100% 0%, rgba(255, 152, 0, .18), transparent 60%);
@@ -554,7 +557,17 @@ body.login #header .wz-brand-text strong { color: var(--body-loud-color); }
 @media (max-width: 767px) {
   /* Not sticky on phones, but still positioned so the ::after gradient line stays under the header
      (with position: static it was placed against the page and floated mid-screen). */
-  #header { padding: 10px 16px; position: relative; }
+  /* "body" outranks Django's responsive.css, which loads after this file. */
+  body #header { padding: 10px 14px; position: relative; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+  body #branding { margin: 0; flex: 1 1 auto; justify-content: flex-start; }
+  /* User links in one compact row under the logo; drop Django's " / " separators and the
+     long email (the avatar initial is enough). */
+  body #user-tools { width: 100%; display: flex; justify-content: flex-start; align-items: center; gap: 0; margin: 0; line-height: 1.4; font-size: 0; }
+  body #user-tools > *, body #user-tools button { font-size: .8rem; }
+  body #user-tools a, body #logout-form button { padding: 6px 8px; }
+  body #user-tools .theme-toggle { margin-left: auto; }
+  .wz-user { display: none; }
+  .wz-avatar { width: 26px; height: 26px; font-size: .72rem; margin-right: 4px; }
   #content, .wz-dashboard #content { padding: 14px 14px 32px; }
   .breadcrumbs { padding: 14px 16px 0; }
   .wz-hero { padding: 22px 20px; border-radius: 18px; }

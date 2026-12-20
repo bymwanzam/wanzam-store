@@ -530,6 +530,24 @@ class PasswordResetTests(MarketplaceTestCase):
         self.assertRedirects(resp, reverse("accounts:password_reset_complete"))
         self.assertTrue(self.client.login(username="c@x.com", password="brand-new-pass-77"))
 
+    def test_google_account_without_password_gets_reset_email(self):
+        user = User.objects.get(email="c@x.com")
+        user.set_unusable_password()
+        user.save()
+        self.request_reset("c@x.com")
+        self.assertEqual(len(mail.outbox), 1)
+        resp = self.client.get(self.reset_link(), follow=True)
+        self.assertTrue(resp.context["validlink"])
+        self.client.post(resp.redirect_chain[-1][0], {
+            "new_password1": "brand-new-pass-77", "new_password2": "brand-new-pass-77",
+        })
+        self.assertTrue(self.client.login(username="c@x.com", password="brand-new-pass-77"))
+
+    def test_inactive_account_gets_no_reset_email(self):
+        User.objects.filter(email="c@x.com").update(is_active=False)
+        self.request_reset("c@x.com")
+        self.assertEqual(len(mail.outbox), 0)
+
     def test_link_cannot_be_reused(self):
         self.request_reset("c@x.com")
         link = self.reset_link()
@@ -560,6 +578,22 @@ class PasswordResetTests(MarketplaceTestCase):
         self.assertRedirects(resp, reverse("accounts:password_change_done"))
         self.shopper.refresh_from_db()
         self.assertTrue(self.shopper.check_password("another-pass-88"))
+
+    def test_google_account_sets_password_without_old_one(self):
+        self.shopper.set_unusable_password()
+        self.shopper.save()
+        self.client.force_login(self.shopper)
+        page = self.client.get(reverse("accounts:password_change"))
+        self.assertContains(page, "Set a password")
+        self.assertNotContains(page, 'name="old_password"')
+        resp = self.client.post(reverse("accounts:password_change"), {
+            "new_password1": "another-pass-88", "new_password2": "another-pass-88",
+        })
+        self.assertRedirects(resp, reverse("accounts:password_change_done"))
+        self.shopper.refresh_from_db()
+        self.assertTrue(self.shopper.check_password("another-pass-88"))
+        # Now it has a password, so changing it again asks for the old one.
+        self.assertContains(self.client.get(reverse("accounts:password_change")), 'name="old_password"')
 
     def test_pages_render(self):
         for url in [reverse("accounts:password_reset"), reverse("accounts:password_reset_done"),

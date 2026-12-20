@@ -38,8 +38,9 @@
   100% { transform: translate(-6px, 150px); }
 }
 
-/* ---------- Christmas lights along the bottom of the header ---------- */
-.xmas .header::after { height: 12px; bottom: 0; z-index: 2;
+/* ---------- Christmas lights along the bottom of the header (under the header content, so the
+   account and Help drop-downs open over them) ---------- */
+.xmas .header::after { height: 12px; bottom: 0; z-index: 0;
   background:
     radial-gradient(circle at 12px 7px, #ff4d4d 0 3.5px, transparent 4.5px) 0 0 / 96px 12px repeat-x,
     radial-gradient(circle at 36px 7px, #ffd54f 0 3.5px, transparent 4.5px) 0 0 / 96px 12px repeat-x,
@@ -47,7 +48,7 @@
     radial-gradient(circle at 84px 7px, #40c4ff 0 3.5px, transparent 4.5px) 0 0 / 96px 12px repeat-x,
     linear-gradient(#0b0c10, #0b0c10) 0 3px / 100% 1.5px no-repeat;
   animation: xmas-twinkle 1.6s ease-in-out infinite alternate; }
-.xmas .header::before { content: ""; position: absolute; left: 48px; right: 0; bottom: 0; height: 12px; z-index: 2; pointer-events: none;
+.xmas .header::before { content: ""; position: absolute; left: 48px; right: 0; bottom: 0; height: 12px; z-index: 0; pointer-events: none;
   background:
     radial-gradient(circle at 12px 7px, #4caf50 0 3.5px, transparent 4.5px) 0 0 / 96px 12px repeat-x,
     radial-gradient(circle at 36px 7px, #ff4d4d 0 3.5px, transparent 4.5px) 0 0 / 96px 12px repeat-x;

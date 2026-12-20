@@ -42,6 +42,13 @@ class ResetForm(PasswordResetForm):
     email = forms.EmailField(label="Email", max_length=254,
                              widget=forms.EmailInput(attrs={"autocomplete": "email", "autofocus": True}))
 
+    def get_users(self, email):
+        # Django skips accounts with no password, which leaves people who signed up with
+        # Google unable to get one by email. Owning the inbox is proof enough, so include them.
+        email = email.strip()
+        return (u for u in User._default_manager.filter(email__iexact=email, is_active=True)
+                if u.email.casefold() == email.casefold())
+
 
 class SignUpForm(UserCreationForm):
     class Meta:

@@ -7,7 +7,8 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 from django.contrib.auth.decorators import login_required
 from django.conf import settings
-from django.contrib.auth.views import LoginView, PasswordResetView
+from django.contrib.auth.forms import SetPasswordForm
+from django.contrib.auth.views import LoginView, PasswordChangeView, PasswordResetView
 from django.core import signing
 from django.utils.crypto import constant_time_compare
 from django.shortcuts import redirect, render
@@ -47,6 +48,20 @@ class ResetPasswordView(PasswordResetView):
             return redirect(self.get_success_url())
         rl.hit(rl.RESET_PER_EMAIL, email)
         return super().form_valid(form)
+
+
+class ChangePasswordView(PasswordChangeView):
+    """Change password; accounts made with Google have none yet, so they set one without an old password."""
+    template_name = "accounts/password_change.html"
+    success_url = reverse_lazy("accounts:password_change_done")
+
+    def get_form_class(self):
+        return super().get_form_class() if self.request.user.has_usable_password() else SetPasswordForm
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["setting_first"] = not self.request.user.has_usable_password()
+        return ctx
 
 
 class SignInView(LoginView):

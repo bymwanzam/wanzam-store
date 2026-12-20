@@ -59,7 +59,7 @@
   </div>
 
   <div class="vx-card">
-    <div class="vx-card-head"><div><h2>Your details</h2><p class="vx-muted">{{ user.email }}</p></div><a class="vx-link" href="{% url 'accounts:password_change' %}">Change password →</a></div>
+    <div class="vx-card-head"><div><h2>Your details</h2><p class="vx-muted">{{ user.email }}</p></div><a class="vx-link" href="{% url 'accounts:password_change' %}">{% if user.has_usable_password %}Change password{% else %}Set a password{% endif %} →</a></div>
     <form method="post">{% csrf_token %}
       {% include "partials/field.html" with field=form.first_name %}
       {% include "partials/field.html" with field=form.last_name %}

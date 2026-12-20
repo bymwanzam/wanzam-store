@@ -139,6 +139,10 @@ class Product(models.Model):
         help_text="Packed weight of one item, used to work out the delivery fee, e.g. 0.3 for a phone, 12 for a microwave.",
     )
     warranty = models.CharField(max_length=80, blank=True, help_text='Optional, e.g. "1 year warranty". Leave empty if none.')
+    barcode = models.CharField(
+        max_length=64, blank=True, db_index=True,
+        help_text="Optional. The number under the barcode on the item or box, so you can scan it at your point of sale.",
+    )
     image = models.ImageField(upload_to="products/", blank=True)
     is_active = models.BooleanField("listed", default=True)
     is_featured = models.BooleanField(default=False, help_text="Shown on the home page (set by admins).")
@@ -304,6 +308,7 @@ class ProductVariant(models.Model):
                                 validators=[MinValueValidator(Decimal("0.01"))],
                                 help_text="Leave empty to use the product's price.")
     stock = models.PositiveIntegerField(default=0)
+    barcode = models.CharField(max_length=64, blank=True, db_index=True)
     is_active = models.BooleanField("available", default=True)
     sort_order = models.PositiveIntegerField(default=0)
 

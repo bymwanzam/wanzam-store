@@ -10,7 +10,7 @@ from django.urls import path, reverse
 from orders.models import OrderItem
 
 from . import payouts
-from .models import Payout, Store
+from .models import Payout, PosSale, PosSaleItem, Store
 
 
 @admin.register(Store)
@@ -132,3 +132,31 @@ class PayoutAdmin(admin.ModelAdmin):
             "store": store, "items": items, "amount": amount, "methods": Payout.Method.choices,
             "default_method": default_method,
         })
+
+
+class PosSaleItemInline(admin.TabularInline):
+    model = PosSaleItem
+    extra = 0
+    can_delete = False
+    fields = readonly_fields = ["name", "unit_price", "quantity", "line_total"]
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PosSale)
+class PosSaleAdmin(admin.ModelAdmin):
+    """Vendors' in-store sales, for reference. Vendors void their own sales; staff only look."""
+
+    list_display = ["number", "store", "total", "payment_method", "created_at", "voided_at"]
+    list_filter = ["payment_method", ("voided_at", admin.EmptyFieldListFilter), "created_at"]
+    search_fields = ["number", "store__name", "reference"]
+    date_hierarchy = "created_at"
+    inlines = [PosSaleItemInline]
+    readonly_fields = [f.name for f in PosSale._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

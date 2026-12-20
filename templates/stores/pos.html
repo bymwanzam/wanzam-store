@@ -1,0 +1,81 @@
+{% extends "stores/_layout.html" %}{% load static shop %}
+{% block dash_title %}Point of sale{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/pos.css' %}">{% endblock %}
+{% block dash %}
+<div class="section-head">
+  <div>
+    <h1>Point of sale</h1>
+    <p class="vx-muted">Ring up customers at your shop. Stock comes off the same products as your online sales. You keep this money: no commission.</p>
+  </div>
+  <a class="btn btn-ghost btn-sm" href="{% url 'stores:pos_sales' %}">Today: {{ today.total|money }} · {{ today.count }} sale{{ today.count|pluralize }}</a>
+</div>
+
+<form method="post" class="pos" id="pos-form" autocomplete="off">{% csrf_token %}
+  <section class="card pos-products" aria-label="Products">
+    <div class="pos-searchbar">
+      <input type="search" id="pos-search" placeholder="Scan a barcode, or search by name" aria-label="Scan a barcode or search products" autofocus>
+      <button class="btn btn-ghost" type="button" id="pos-camera" hidden>{% include "partials/icon.html" with name="eye" %} Scan with camera</button>
+    </div>
+    <p class="pos-flash" id="pos-flash" role="status" aria-live="polite" hidden></p>
+    <div class="pos-grid" id="pos-grid"></div>
+    <p class="vx-muted" id="pos-none" hidden>No products match.</p>
+    {% if not products %}<div class="empty">{% include "partials/icon.html" with name="box" %}<h3>No products yet</h3><a class="btn btn-brand" href="{% url 'stores:product_create' %}">Add a product</a></div>{% endif %}
+  </section>
+
+  <section class="card pos-ticket" aria-label="Current sale">
+    <h2>Current sale</h2>
+    <ul class="pos-lines" id="pos-lines"></ul>
+    <p class="vx-muted pos-empty" id="pos-empty">Tap a product to add it.</p>
+
+    <dl class="pos-totals">
+      <dt>Subtotal</dt><dd id="pos-subtotal">{{ CURRENCY_SYMBOL }} 0.00</dd>
+      <dt><label for="pos-discount">Discount</label></dt>
+      <dd><input type="number" name="discount" id="pos-discount" min="0" step="0.01" value="{{ posted.discount|default:'' }}" placeholder="0.00"></dd>
+      <dt class="pos-total-label">Total</dt><dd class="pos-total" id="pos-total">{{ CURRENCY_SYMBOL }} 0.00</dd>
+    </dl>
+
+    <fieldset class="pos-methods">
+      <legend>Paid by</legend>
+      {% for value, label in methods %}
+      <label><input type="radio" name="payment_method" value="{{ value }}"{% if posted.payment_method == value or not posted.payment_method and forloop.first %} checked{% endif %}> {{ label }}</label>
+      {% endfor %}
+    </fieldset>
+
+    <div id="pos-cash">
+      <label for="pos-tendered">Cash received</label>
+      <input type="number" name="tendered" id="pos-tendered" min="0" step="0.01" value="{{ posted.tendered|default:'' }}" placeholder="Optional">
+      <p class="pos-change" id="pos-change" hidden></p>
+    </div>
+    <div id="pos-ref" hidden>
+      <label for="pos-reference">Transaction ID</label>
+      <input type="text" name="reference" id="pos-reference" maxlength="80" value="{{ posted.reference|default:'' }}" placeholder="Mobile Money ID or card slip number">
+    </div>
+    <label for="pos-note">Note <span class="vx-muted">(optional)</span></label>
+    <input type="text" name="note" id="pos-note" maxlength="200" value="{{ posted.note|default:'' }}">
+
+    <input type="hidden" name="lines" id="pos-lines-input">
+    <button class="btn btn-brand btn-block pos-submit" type="submit" id="pos-submit" disabled>Complete sale</button>
+    <button class="btn btn-ghost btn-block btn-sm" type="button" id="pos-clear">Clear</button>
+  </section>
+</form>
+
+<div class="pos-cam" id="pos-cam" hidden>
+  <div class="pos-cam-box" role="dialog" aria-modal="true" aria-labelledby="pos-cam-title">
+    <p id="pos-cam-title"><strong>Point the camera at a barcode</strong><span class="vx-sub">Each item you scan is added to the sale.</span></p>
+    <video id="pos-cam-video" playsinline muted></video>
+    <p class="pos-cam-last" id="pos-cam-last" aria-live="polite"></p>
+    <button class="btn btn-brand btn-block" type="button" id="pos-cam-done">Done</button>
+  </div>
+</div>
+
+{{ products|json_script:"pos-products" }}
+<p class="vx-muted small no-print">Tip: a USB or Bluetooth barcode scanner works here. Scan while this page is open, even if the search box isn't selected. Add barcodes to your products in Products › Edit.</p>
+{{ start_lines|json_script:"pos-start" }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+window.POS_CURRENCY = "{{ CURRENCY_SYMBOL|escapejs }}";
+</script>
+<script src="{% static 'js/pos.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "stores/_layout.html" %}{% load static shop %}
+{% block dash_title %}Receipt {{ sale.number }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/pos.css' %}">{% endblock %}
+{% block dash %}
+<div class="breadcrumbs"><a href="{% url 'stores:pos' %}">Point of sale</a> › <a href="{% url 'stores:pos_sales' %}?date={{ sale.created_at|date:'Y-m-d' }}">Sales</a> › {{ sale.number }}</div>
+<div class="card">
+  <div class="pos-receipt">
+    {% if sale.is_voided %}<p class="pos-void-stamp">VOIDED</p>{% endif %}
+    <h2>{{ store.name }}</h2>
+    <p class="center small muted" style="margin:0 0 .8rem">{% if store.city %}{{ store.city }}<br>{% endif %}{% if store.phone %}Tel {{ store.phone }}<br>{% endif %}Receipt {{ sale.number }}<br>{{ sale.created_at|date:"j M Y, H:i" }}</p>
+    <table>
+      {% for item in sale.items.all %}
+      <tr><td>{{ item.name }}<br><span class="small muted">{{ item.quantity }} × {{ item.unit_price|money }}</span></td><td>{{ item.line_total|money }}</td></tr>
+      {% endfor %}
+      <tr class="rule"><td>Subtotal</td><td>{{ sale.subtotal|money }}</td></tr>
+      {% if sale.discount %}<tr><td>Discount</td><td>−{{ sale.discount|money }}</td></tr>{% endif %}
+      <tr class="grand"><td>Total</td><td>{{ sale.total|money }}</td></tr>
+      <tr><td>Paid by</td><td>{{ sale.get_payment_method_display }}</td></tr>
+      {% if sale.amount_tendered is not None %}<tr><td>Cash received</td><td>{{ sale.amount_tendered|money }}</td></tr><tr><td>Change</td><td>{{ sale.change|money }}</td></tr>{% endif %}
+      {% if sale.reference %}<tr><td>Reference</td><td>{{ sale.reference }}</td></tr>{% endif %}
+    </table>
+    {% if sale.note %}<p class="small" style="margin:.8rem 0 0">Note: {{ sale.note }}</p>{% endif %}
+    <p class="center small muted" style="margin:1rem 0 0">Thank you for shopping with us!{% if sale.sold_by %}<br>Served by {{ sale.sold_by.first_name|default:sale.sold_by.email }}{% endif %}</p>
+    {% if sale.is_voided %}<p class="center small" style="color:#dc2626">Voided {{ sale.voided_at|date:"j M Y, H:i" }}{% if sale.void_reason %}: {{ sale.void_reason }}{% endif %}</p>{% endif %}
+  </div>
+</div>
+<div class="pos-actions no-print">
+  <button class="btn btn-ghost" type="button" onclick="window.print()">Print receipt</button>
+  <a class="btn btn-brand" href="{% url 'stores:pos' %}"{% if new %} autofocus{% endif %}>New sale</a>
+  {% if not sale.is_voided %}
+  <form method="post" action="{% url 'stores:pos_void' sale.number %}" class="inline-form" onsubmit="return confirm('Void this sale? Its items go back into stock.')">{% csrf_token %}
+    <input type="text" name="reason" maxlength="200" placeholder="Reason for voiding (optional)" aria-label="Reason for voiding">
+    <button class="btn btn-ghost" type="submit">Void sale</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

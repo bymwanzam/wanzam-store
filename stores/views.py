@@ -1,4 +1,5 @@
-from datetime import timedelta
+import json
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from functools import wraps
 
@@ -13,13 +14,14 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from catalog.forms import order_variants
+from core.templatetags.shop import money
 from catalog.models import Brand, Product, ProductImage
 from orders import notifications
 from orders.models import Order, OrderItem
 
-from . import payouts
+from . import payouts, pos as pos_service
 from .forms import MAX_GALLERY, PayoutDetailsForm, ProductForm, StoreForm, VariantFormSet
-from .models import Payout, Store
+from .models import Payout, PosSale, Store
 
 
 def vendor_required(view):
@@ -86,6 +88,7 @@ def dashboard(request, store):
         "processing_count": items.filter(status=OrderItem.Status.PROCESSING).count(),
         "out_of_stock": products.filter(stock=0, is_active=True).count(),
         "available": payouts.balances(store)["available"],
+        "pos_today": pos_service.summary(_sales_on(store, timezone.localdate())),
     }
     context.update(_sales_chart(live))
     return render(request, "stores/dashboard.html", context)
@@ -127,7 +130,9 @@ def product_list(request, store):
     q = request.GET.get("q", "").strip()
     products = store.products.select_related("category")
     if q:
-        products = products.filter(Q(name__icontains=q) | Q(category__name__icontains=q))
+        products = products.filter(
+            Q(name__icontains=q) | Q(category__name__icontains=q) | Q(barcode=q) | Q(variants__barcode=q)
+        ).distinct()
     page = Paginator(products, 20).get_page(request.GET.get("page"))
     return render(request, "stores/product_list.html", {"store": store, "page": page, "q": q})
 
@@ -274,3 +279,87 @@ def payout_detail(request, store, pk):
     payout = get_object_or_404(Payout, pk=pk, store=store)
     items = payout.items.select_related("order").order_by("order__created_at")
     return render(request, "stores/payout_detail.html", {"store": store, "payout": payout, "items": items})
+
+
+# ---- Point of sale (walk-in customers at the vendor's own shop) ----------------------------
+
+def _pos_products(store):
+    """Everything the vendor can ring up, listed or not, as plain data for the register."""
+    products = store.products.prefetch_related("variants").select_related("category").order_by("name")
+    out = []
+    for p in products:
+        variants = [{"id": v.pk, "name": v.name, "price": str(v.unit_price), "stock": v.stock, "barcode": v.barcode}
+                    for v in p.variants.all() if v.is_active]
+        if p.has_variants and not variants:
+            continue  # every option is switched off: nothing to sell
+        out.append({
+            "id": p.pk, "name": p.name, "category": p.category.name, "price": str(p.price), "stock": p.stock,
+            "image": p.image.url if p.image else "", "variants": variants, "barcode": p.barcode,
+        })
+    return out
+
+
+@vendor_required
+def pos(request, store):
+    start_lines = []
+    if request.method == "POST":
+        try:
+            raw = json.loads(request.POST.get("lines") or "[]")
+            # Put the cart back on the page if the sale is refused, so nothing has to be rung up again.
+            start_lines = [{"product": int(x["product"]), "variant": int(x["variant"]) if x.get("variant") else None,
+                            "qty": int(x["qty"])} for x in raw][:pos_service.MAX_LINES]
+        except (TypeError, ValueError, KeyError, AttributeError):
+            raw = None
+        try:
+            sale = pos_service.record_sale(
+                store, raw, payment_method=request.POST.get("payment_method", ""),
+                discount=request.POST.get("discount") or 0, tendered=request.POST.get("tendered") or None,
+                reference=request.POST.get("reference", ""), note=request.POST.get("note", ""), by=request.user,
+            )
+        except pos_service.SaleError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, f"Sale {sale.number} recorded: {money(sale.total)} {sale.get_payment_method_display()}.")
+            return redirect(f"{sale.get_absolute_url()}?new=1")
+    return render(request, "stores/pos.html", {
+        "store": store, "products": _pos_products(store), "start_lines": start_lines,
+        "methods": PosSale.PaymentMethod.choices, "posted": request.POST,
+        "today": pos_service.summary(_sales_on(store, timezone.localdate())),
+    })
+
+
+def _sales_on(store, day):
+    start = timezone.make_aware(datetime.combine(day, time.min))
+    return store.pos_sales.filter(created_at__gte=start, created_at__lt=start + timedelta(days=1))
+
+
+@vendor_required
+def pos_sales(request, store):
+    try:
+        day = date.fromisoformat(request.GET.get("date", ""))
+    except ValueError:
+        day = timezone.localdate()
+    sales = _sales_on(store, day)
+    page = Paginator(sales.prefetch_related("items"), 30).get_page(request.GET.get("page"))
+    return render(request, "stores/pos_sales.html", {
+        "store": store, "page": page, "day": day, "s": pos_service.summary(sales),
+        "prev_day": day - timedelta(days=1), "next_day": day + timedelta(days=1) if day < timezone.localdate() else None,
+    })
+
+
+@vendor_required
+def pos_receipt(request, store, number):
+    sale = get_object_or_404(PosSale.objects.prefetch_related("items"), store=store, number=number)
+    return render(request, "stores/pos_receipt.html", {"store": store, "sale": sale, "new": "new" in request.GET})
+
+
+@vendor_required
+@require_POST
+def pos_void(request, store, number):
+    sale = get_object_or_404(PosSale, store=store, number=number)
+    try:
+        pos_service.void_sale(sale, by=request.user, reason=request.POST.get("reason", ""))
+        messages.success(request, f"Sale {sale.number} was voided and its items are back in stock.")
+    except pos_service.SaleError as exc:
+        messages.error(request, str(exc))
+    return redirect("stores:pos_receipt", number=sale.number)

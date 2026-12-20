@@ -1,0 +1,51 @@
+{% extends "stores/_layout.html" %}{% load static shop %}
+{% block dash_title %}In-store sales{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/pos.css' %}">{% endblock %}
+{% block dash %}
+<div class="section-head">
+  <h1>In-store sales</h1>
+  <a class="btn btn-brand btn-sm" href="{% url 'stores:pos' %}">{% include "partials/icon.html" with name="plus" %} New sale</a>
+</div>
+<form method="get" class="pos-day">
+  <a class="btn btn-ghost btn-sm" href="?date={{ prev_day|date:'Y-m-d' }}" aria-label="Previous day">‹</a>
+  <input type="date" name="date" value="{{ day|date:'Y-m-d' }}" onchange="this.form.submit()" aria-label="Day">
+  {% if next_day %}<a class="btn btn-ghost btn-sm" href="?date={{ next_day|date:'Y-m-d' }}" aria-label="Next day">›</a>{% endif %}
+  <noscript><button class="btn btn-sm" type="submit">Show</button></noscript>
+</form>
+
+<section class="vx-kpis" aria-label="Totals for {{ day|date:'j F Y' }}">
+  <div class="vx-kpi vx-kpi-pink">
+    <span class="vx-kpi-label">Takings</span>
+    <span class="vx-kpi-value">{{ s.total|money }}</span>
+    <span class="vx-kpi-foot">{{ s.count }} sale{{ s.count|pluralize }} · {{ s.units }} item{{ s.units|pluralize }}{% if s.voided %} · {{ s.voided }} voided{% endif %}</span>
+  </div>
+  {% for label, amount in s.methods %}
+  <div class="vx-kpi {% cycle 'vx-kpi-orange' 'vx-kpi-teal' 'vx-kpi-violet' %}">
+    <span class="vx-kpi-label">{{ label }}</span>
+    <span class="vx-kpi-value">{{ amount|money }}</span>
+    <span class="vx-kpi-foot">{% if forloop.first %}Should be in the till{% else %}Check against your statement{% endif %}</span>
+  </div>
+  {% endfor %}
+</section>
+
+<div class="card">
+  {% if page.object_list %}
+  <table class="table stack">
+    <thead><tr><th>Sale</th><th>Items</th><th>Paid by</th><th style="text-align:right">Total</th></tr></thead>
+    <tbody>
+    {% for sale in page.object_list %}
+      <tr{% if sale.is_voided %} class="pos-voided"{% endif %}>
+        <td><a class="vx-strong-link" href="{{ sale.get_absolute_url }}"><strong>{{ sale.number }}</strong></a><span class="vx-sub">{{ sale.created_at|date:"H:i" }}{% if sale.is_voided %} · voided{% endif %}</span></td>
+        <td class="small">{% for item in sale.items.all %}{{ item.quantity }} × {{ item.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+        <td>{{ sale.get_payment_method_display }}</td>
+        <td style="text-align:right;font-weight:700">{{ sale.total|money }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% include "partials/pagination.html" %}
+  {% else %}
+  <div class="empty">{% include "partials/icon.html" with name="cart" %}<h3>No in-store sales on {{ day|date:"j F Y" }}</h3><a class="btn btn-brand" href="{% url 'stores:pos' %}">Ring up a sale</a></div>
+  {% endif %}
+</div>
+{% endblock %}

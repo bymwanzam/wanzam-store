@@ -18,4 +18,8 @@ urlpatterns = [
     path("settings/", views.settings_view, name="settings"),
     path("payouts/", views.payout_list, name="payouts"),
     path("payouts/<int:pk>/", views.payout_detail, name="payout_detail"),
+    path("pos/", views.pos, name="pos"),
+    path("pos/sales/", views.pos_sales, name="pos_sales"),
+    path("pos/sales/<str:number>/", views.pos_receipt, name="pos_receipt"),
+    path("pos/sales/<str:number>/void/", views.pos_void, name="pos_void"),
 ]

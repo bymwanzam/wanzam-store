@@ -101,7 +101,7 @@ class ProductForm(forms.ModelForm):
         model = Product
         fields = [
             "name", "category", "short_description", "description",
-            "price", "compare_at_price", "stock", "weight_kg", "warranty", "variant_label", "image", "is_active",
+            "price", "compare_at_price", "stock", "barcode", "weight_kg", "warranty", "variant_label", "image", "is_active",
         ]
         widgets = {"description": forms.Textarea(attrs={"rows": 6})}
         labels = {"image": "Main photo", "variant_label": "Options customers choose"}
@@ -114,6 +114,13 @@ class ProductForm(forms.ModelForm):
         if self.instance.brand_id:
             self.fields["brand_name"].initial = self.instance.brand.name
         self.fields["weight_kg"].required = False  # empty keeps the usual 0.5 kg
+        self.fields["barcode"].widget.attrs.update({"autocomplete": "off"})
+
+    def clean_barcode(self):
+        code = clean_barcode(self.cleaned_data.get("barcode"))
+        if code and barcode_owner(self.instance.store, code, product=self.instance):
+            raise forms.ValidationError(f"Another of your products already uses barcode {code}.")
+        return code
 
     def clean_weight_kg(self):
         weight = self.cleaned_data.get("weight_kg")
@@ -142,20 +149,44 @@ class ProductForm(forms.ModelForm):
         return data
 
 
+def clean_barcode(value):
+    """Scanners and people add spaces; a barcode is compared without them."""
+    return "".join((value or "").split())
+
+
+def barcode_owner(store, code, *, product=None, variant=None):
+    """The product or option in this store (other than the ones given) that already has this barcode, if any."""
+    if not code or store is None:
+        return None
+    products = Product.objects.filter(store=store, barcode=code)
+    variants = ProductVariant.objects.filter(product__store=store, barcode=code)
+    if product is not None and product.pk:
+        products = products.exclude(pk=product.pk)
+        if variant is None:
+            variants = variants.exclude(product=product)  # the product may share a code with its own option
+    if variant is not None and variant.pk:
+        variants = variants.exclude(pk=variant.pk)
+    return products.first() or variants.first()
+
+
 class VariantForm(forms.ModelForm):
     class Meta:
         model = ProductVariant
-        fields = ["name", "price", "stock", "is_active"]
+        fields = ["name", "price", "stock", "barcode", "is_active"]
         widgets = {
+            "barcode": forms.TextInput(attrs={"placeholder": "Optional", "autocomplete": "off"}),
             "name": forms.TextInput(attrs={"placeholder": "e.g. Medium"}),
             "price": forms.NumberInput(attrs={"placeholder": "Same as product", "step": "0.01"}),
         }
+
+    def clean_barcode(self):
+        return clean_barcode(self.cleaned_data.get("barcode"))
 
 
 class BaseVariantFormSet(forms.BaseInlineFormSet):
     def clean(self):
         super().clean()
-        names = []
+        names, codes = [], []
         for form in self.forms:
             if not form.cleaned_data or form.cleaned_data.get("DELETE") or not form.cleaned_data.get("name"):
                 continue
@@ -163,6 +194,14 @@ class BaseVariantFormSet(forms.BaseInlineFormSet):
             if name in names:
                 raise forms.ValidationError("Two options have the same name.")
             names.append(name)
+            code = form.cleaned_data.get("barcode")
+            if not code:
+                continue
+            if code in codes:
+                raise forms.ValidationError(f"Two options have the same barcode ({code}).")
+            if barcode_owner(self.instance.store, code, product=self.instance, variant=form.instance):
+                form.add_error("barcode", f"Another of your products already uses barcode {code}.")
+            codes.append(code)
 
 
 VariantFormSet = forms.inlineformset_factory(

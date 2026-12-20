@@ -21,6 +21,7 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
+import android.webkit.PermissionRequest;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -46,6 +47,7 @@ public class MainActivity extends Activity {
     private static final String HOME_URL = "https://www.blessmarket.store/";
     private static final int REQ_FILE = 1;
     private static final int REQ_LOCATION = 2;
+    private static final int REQ_CAMERA = 3;
     private static final String PREFS = "signin";
     private static final String CHROME = "com.android.chrome";
 
@@ -55,6 +57,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
+    private PermissionRequest cameraRequest;
     private Object backCallback; // OnBackInvokedCallback on API 33+
     private boolean backRegistered;
     private boolean pageError;
@@ -314,6 +317,29 @@ public class MainActivity extends Activity {
                             Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
                 }
             }
+
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                // Only our own pages, and only the camera (the point of sale's barcode scanner).
+                String host = request.getOrigin() == null ? "" : String.valueOf(request.getOrigin().getHost());
+                boolean ours = host.equals("blessmarket.store") || host.endsWith(".blessmarket.store");
+                boolean videoOnly = false;
+                for (String r : request.getResources()) {
+                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) videoOnly = true;
+                    else { videoOnly = false; break; }
+                }
+                if (!ours || !videoOnly) {
+                    request.deny();
+                    return;
+                }
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                } else {
+                    if (cameraRequest != null) cameraRequest.deny();
+                    cameraRequest = request;
+                    requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
+                }
+            }
         });
 
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, length) -> {
@@ -402,6 +428,14 @@ public class MainActivity extends Activity {
             geoCallback.invoke(geoOrigin, hasLocationPermission(), false);
             geoCallback = null;
             geoOrigin = null;
+        }
+        if (requestCode == REQ_CAMERA && cameraRequest != null) {
+            if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                cameraRequest.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+            } else {
+                cameraRequest.deny();
+            }
+            cameraRequest = null;
         }
     }
 

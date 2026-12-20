@@ -13,6 +13,7 @@
       {% include "partials/field.html" with field=form.price %}
       {% include "partials/field.html" with field=form.compare_at_price %}
       {% include "partials/field.html" with field=form.stock %}
+      {% include "partials/field.html" with field=form.barcode %}
       {% include "partials/field.html" with field=form.weight_kg %}
       {% include "partials/field.html" with field=form.warranty %}
       <datalist id="brand-list">{% for b in brands %}<option value="{{ b }}">{% endfor %}</datalist>
@@ -48,13 +49,14 @@
     {{ variants.management_form }}
     {% if variants.non_form_errors %}<ul class="errorlist">{% for e in variants.non_form_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
     <table class="table stack options-table" data-option-rows data-prefix="{{ variants.prefix }}">
-      <thead><tr><th>Option</th><th>Price (optional)</th><th>Stock</th><th>Available</th>{% if not creating %}<th>Remove</th>{% endif %}</tr></thead>
+      <thead><tr><th>Option</th><th>Price (optional)</th><th>Stock</th><th>Barcode</th><th>Available</th>{% if not creating %}<th>Remove</th>{% endif %}</tr></thead>
       <tbody>
       {% for f in variants %}
         <tr>
           <td data-label="Option">{{ f.id }}{{ f.name }}{% for e in f.name.errors %}<div class="errors">{{ e }}</div>{% endfor %}</td>
           <td data-label="Price">{{ f.price }}{% for e in f.price.errors %}<div class="errors">{{ e }}</div>{% endfor %}</td>
           <td data-label="Stock">{{ f.stock }}{% for e in f.stock.errors %}<div class="errors">{{ e }}</div>{% endfor %}</td>
+          <td data-label="Barcode">{{ f.barcode }}{% for e in f.barcode.errors %}<div class="errors">{{ e }}</div>{% endfor %}</td>
           <td data-label="Available">{{ f.is_active }}</td>
           {% if not creating %}<td data-label="Remove">{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>{% endif %}
         </tr>
@@ -66,6 +68,7 @@
       <td data-label="Option">{{ f.id }}{{ f.name }}</td>
       <td data-label="Price">{{ f.price }}</td>
       <td data-label="Stock">{{ f.stock }}</td>
+      <td data-label="Barcode">{{ f.barcode }}</td>
       <td data-label="Available">{{ f.is_active }}</td>
       {% if not creating %}<td data-label="Remove"></td>{% endif %}
     </tr></template>

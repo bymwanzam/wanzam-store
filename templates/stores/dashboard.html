@@ -9,6 +9,7 @@
   </div>
   <div class="vx-hero-actions">
     <a class="vx-btn vx-btn-light" href="{% url 'stores:order_list' %}?status=pending">{% include "partials/icon.html" with name="list" %} Orders to fulfil</a>
+    <a class="vx-btn vx-btn-light" href="{% url 'stores:pos' %}">{% include "partials/icon.html" with name="cart" %} Point of sale</a>
     <a class="vx-btn vx-btn-white" href="{% url 'stores:product_create' %}">{% include "partials/icon.html" with name="plus" %} Add product</a>
   </div>
 </section>
@@ -18,7 +19,7 @@
     <span class="vx-kpi-icon">{% include "partials/icon.html" with name="cart" %}</span>
     <span class="vx-kpi-label">Sales today</span>
     <span class="vx-kpi-value">{{ today_sales|money }}</span>
-    <span class="vx-kpi-foot">{{ today_orders }} order{{ today_orders|pluralize }}</span>
+    <span class="vx-kpi-foot">{{ today_orders }} online order{{ today_orders|pluralize }}{% if pos_today.count %} · <a href="{% url 'stores:pos_sales' %}">{{ pos_today.total|money }} in store</a>{% endif %}</span>
   </div>
   <a class="vx-kpi vx-kpi-orange" href="{% url 'stores:payouts' %}">
     <span class="vx-kpi-icon">{% include "partials/icon.html" with name="shield" %}</span>

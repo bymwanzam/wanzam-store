@@ -1,3 +1,5 @@
+import secrets
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -131,3 +133,75 @@ class StoreFollow(models.Model):
 
     def __str__(self):
         return f"{self.user} follows {self.store}"
+
+
+def new_sale_number():
+    return f"POS-{timezone.now():%y%m%d}-{secrets.token_hex(3).upper()}"
+
+
+class PosSale(models.Model):
+    """A sale the vendor rang up at their own shop (walk-in customer, point of sale).
+
+    Takes stock off the same products as online orders, but the vendor keeps the money:
+    there is no commission and it never counts towards payouts.
+    """
+
+    class PaymentMethod(models.TextChoices):
+        CASH = "cash", "Cash"
+        MOMO = "momo", "Mobile Money"
+        CARD = "card", "Card"
+
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="pos_sales")
+    number = models.CharField(max_length=20, unique=True, default=new_sale_number, editable=False)
+    payment_method = models.CharField(max_length=8, choices=PaymentMethod.choices, default=PaymentMethod.CASH)
+    subtotal = models.DecimalField(max_digits=12, decimal_places=2)
+    discount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    total = models.DecimalField(max_digits=12, decimal_places=2)
+    amount_tendered = models.DecimalField("cash received", max_digits=12, decimal_places=2, null=True, blank=True)
+    reference = models.CharField(max_length=80, blank=True, help_text="Mobile Money transaction ID or card slip number.")
+    note = models.CharField(max_length=200, blank=True)
+    sold_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                  related_name="+")
+    void_reason = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        verbose_name = "in-store sale"
+
+    def __str__(self):
+        return self.number
+
+    @property
+    def is_voided(self):
+        return self.voided_at is not None
+
+    @property
+    def change(self):
+        if self.amount_tendered is None:
+            return None
+        return max(self.amount_tendered - self.total, 0)
+
+    def get_absolute_url(self):
+        return reverse("stores:pos_receipt", args=[self.number])
+
+
+class PosSaleItem(models.Model):
+    sale = models.ForeignKey(PosSale, on_delete=models.CASCADE, related_name="items")
+    product = models.ForeignKey("catalog.Product", null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name="pos_items")
+    variant = models.ForeignKey("catalog.ProductVariant", null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name="pos_items")
+    name = models.CharField(max_length=220)
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2)
+    quantity = models.PositiveIntegerField()
+    line_total = models.DecimalField(max_digits=12, decimal_places=2)
+
+    class Meta:
+        ordering = ["pk"]
+
+    def __str__(self):
+        return f"{self.quantity} x {self.name}"

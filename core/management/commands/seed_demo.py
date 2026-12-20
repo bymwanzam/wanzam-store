@@ -16,8 +16,7 @@ from PIL import Image, ImageDraw, ImageFont
 from accounts.models import User
 from catalog.models import Category, FlashSale, Product, Review
 from core.models import Banner, ContactPhone, SiteSettings
-from parcels import services as parcel_services
-from parcels.models import Hub, Parcel, Rider
+from parcels.models import Hub, Rider
 from stores.models import Store
 
 DEMO_PASSWORD = "wanzam-demo-2026"
@@ -188,9 +187,6 @@ DEMO_BANNERS = [
      "Start shopping", "/shop/", "Sell with us", "/sell/"),
     ("flash", "Flash sale", "Big price cuts, only for a short time.",
      "Limited stock at these prices. When it's gone, it's gone.", "Shop the flash sale", "/shop/?flash=1", "", ""),
-    ("parcels", "Wanzam Parcels", "Send a parcel anywhere in Ghana.",
-     "Doorstep pickup, live tracking and SMS updates for you and the receiver.",
-     "Send a parcel", "/parcels/send/", "Track a parcel", "/parcels/track/"),
     ("sell", "Sell on Wanzam", "Open your store in minutes.",
      "Reach customers across Ghana. We handle payments and delivery, you focus on your products.",
      "Start selling", "/sell/", "", ""),
@@ -284,7 +280,7 @@ class Command(BaseCommand):
             if product:
                 Review.objects.get_or_create(product=product, user=customer, defaults={"rating": rating, "comment": text})
 
-        parcels_made = self.seed_parcels(customer)
+        self.seed_parcels(customer)
         flash_made = self.seed_flash_sales()
         banners_made = seed_banners()
         seed_contact_phones()
@@ -292,7 +288,7 @@ class Command(BaseCommand):
         seed_options()
 
         self.stdout.write(self.style.SUCCESS(
-            f"Demo data ready: {len(stores)} stores, {made} new products, {parcels_made} new parcels, "
+            f"Demo data ready: {len(stores)} stores, {made} new products, "
             f"{flash_made} new flash sales, {banners_made} new banners.\n"
             f"Demo logins (password: {DEMO_PASSWORD}):\n"
             f"  customer@wanzam.com (shopper)\n"
@@ -318,54 +314,20 @@ class Command(BaseCommand):
         return len(picks)
 
     def seed_parcels(self, customer):
-        """Drop-off hubs, a rider and a few parcels at different stages, so the dispatch desk has something in it."""
-        hubs = {}
+        """Drop-off hubs and a rider, so vendors can ship demo orders and the dispatch desk can assign them.
+
+        No parcels are made: the public parcel service was retired, so parcels only come from shipping an order.
+        """
         for name, city, region, address, phone in HUBS:
-            hubs[city], _ = Hub.objects.get_or_create(
-                name=name, defaults={"city": city, "region": region, "address": address, "phone": phone}
-            )
+            Hub.objects.get_or_create(name=name, defaults={"city": city, "region": region, "address": address, "phone": phone})
         rider_user, created = User.objects.get_or_create(
             email="rider@wanzam.com", defaults={"first_name": "Kwame", "last_name": "Rider", "phone": "+1 555 0161"}
         )
         if created:
             rider_user.set_password(DEMO_PASSWORD)
             rider_user.save()
-        rider, _ = Rider.objects.get_or_create(user=rider_user, defaults={"city": "Accra", "vehicle": "Motorbike (demo)"})
-        if Parcel.objects.filter(sender=customer).exists():
-            return 0
-
-        S = Parcel.Status
-        base = dict(sender_name="Ama Mensah", sender_phone="+1 555 0101", sender_email=customer.email,
-                    pickup_city="Accra", pickup_region="Greater Accra", pickup_address="7 Ring Road East, Osu")
-        demos = [
-            (dict(receiver_name="Kofi Boateng", receiver_phone="+1 555 0171", delivery_address="22 Prempeh II Street",
-                  delivery_city="Kumasi", delivery_region="Ashanti", description="Birthday gift (books)", size="small",
-                  weight_kg=Decimal("1.5"), pickup_method="dropoff", dropoff_hub=hubs["Accra"],
-                  payment_method="cash_sender"),
-             []),
-            (dict(receiver_name="Efua Owusu", receiver_phone="+1 555 0172",
-                  delivery_address="Community 11, near the post office", delivery_city="Tema",
-                  delivery_region="Greater Accra", description="Documents", size="document",
-                  weight_kg=Decimal("0.3"), pickup_method="pickup", payment_method="cash_receiver"),
-             [(S.PICKED_UP, "Accra"), (S.OUT_FOR_DELIVERY, "Tema")]),
-            (dict(receiver_name="Yaw Mahama", receiver_phone="+1 555 0173", delivery_address="Lamashegu, behind the clinic",
-                  delivery_city="Tamale", delivery_region="Northern", description="Kente cloth", size="medium",
-                  weight_kg=Decimal("2.5"), insured=True, declared_value=Decimal("800"),
-                  pickup_method="pickup", payment_method="cash_sender"),
-             [(S.PICKED_UP, "Accra"), (S.IN_TRANSIT, "Kintampo"), (S.OUT_FOR_DELIVERY, "Tamale"),
-              (S.DELIVERED, "Tamale")]),
-        ]
-        for details, steps in demos:
-            parcel = parcel_services.book(Parcel(**{**base, **details}), by=customer)
-            if steps:
-                parcel_services.assign(parcel, rider, by=rider_user)
-            for status, place in steps:
-                parcel = parcel_services.advance(
-                    parcel, status, by=rider_user, location=place, rider=rider,
-                    received_by="Yaw Mahama" if status == S.DELIVERED else "",
-                )
-        return len(demos)
-
+        Rider.objects.get_or_create(user=rider_user, defaults={"city": "Accra", "vehicle": "Motorbike (demo)"})
+        return 0
 
 DELIVERY_RATES = [  # region, fee, free from (None = site default), usual time
     ("Greater Accra", "15.00", None, "1-2 days"),

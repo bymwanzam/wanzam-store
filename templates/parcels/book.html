@@ -6,7 +6,7 @@
 <div class="container">
   <section class="sx-hero pc-hero-teal">
     <div class="sx-hero-text">
-      <nav class="sx-crumbs" aria-label="Breadcrumb">{% if order %}<a href="{% url 'stores:order_detail' order.number %}">Order {{ order.number }}</a>{% else %}<a href="{% url 'parcels:landing' %}">Parcels</a>{% endif %} <span>›</span> <span aria-current="page">{% if order %}Ship with {{ SITE_NAME }} Parcels{% else %}Send a parcel{% endif %}</span></nav>
+      <nav class="sx-crumbs" aria-label="Breadcrumb"><a href="{% url 'stores:order_detail' order.number %}">Order {{ order.number }}</a> <span>›</span> <span aria-current="page">{% if order %}Ship with {{ SITE_NAME }} Parcels{% else %}Send a parcel{% endif %}</span></nav>
       <h1>{% if order %}Ship order {{ order.number }}{% else %}Send a parcel{% endif %}</h1>
       <p>{% if order %}Delivery is covered by the order, so there's nothing to pay. Check the pickup details and the parcel size, then book.{% else %}Fill in the details and you'll see the price update as you go.{% endif %}</p>
     </div>

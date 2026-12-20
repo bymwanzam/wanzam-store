@@ -21,7 +21,6 @@
 <p class="vx-nav-label">Shortcuts</p>
 <a href="{% url 'core:seller_guide' %}">{% include "partials/icon.html" with name="help" %} Seller guide</a>
 <a href="{% url 'stores:product_create' %}">{% include "partials/icon.html" with name="plus" %} Add product</a>
-<a href="{% url 'parcels:landing' %}">{% include "partials/icon.html" with name="truck" %} {{ SITE_NAME }} Parcels</a>
 <a href="{{ store.get_absolute_url }}" target="_blank" rel="noopener">{% include "partials/icon.html" with name="eye" %} View my store</a>
 {% endwith %}
 {% endblock %}

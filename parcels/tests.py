@@ -15,6 +15,7 @@ from payments.models import Payment
 from stores.models import Store
 
 from . import services
+from .forms import BookingForm
 from .models import Hub, Parcel, Rider
 from .pricing import quote
 
@@ -52,10 +53,16 @@ class ParcelTestCase(TestCase):
         sms.outbox.clear()
 
     def book(self, user=None, **overrides):
-        self.client.force_login(user or self.sender)
+        """A parcel like those booked by the public before that service was retired.
+
+        Such parcels are still collected, delivered, tracked and settled, so the tests below still need them.
+        """
+        user = user or self.sender
+        self.client.force_login(user)
+        form = BookingForm(booking_data(**overrides))
+        assert form.is_valid(), form.errors
         with self.captureOnCommitCallbacks(execute=True):
-            resp = self.client.post(reverse("parcels:book"), booking_data(**overrides))
-        return resp
+            return services.book(form.save(commit=False), by=user)
 
     def texts_to(self, number):
         return [t["message"] for t in sms.outbox if t["to"] == number]
@@ -104,92 +111,16 @@ class PricingTests(ParcelTestCase):
         self.assertFalse(bad["ok"])
 
 
-class BookingTests(ParcelTestCase):
-    def test_cash_booking_is_priced_on_the_server_and_texts_both_sides(self):
-        resp = self.book(total="0.01", delivery_fee="0.01")  # posted prices are ignored
-        parcel = Parcel.objects.get()
-        self.assertRedirects(resp, parcel.get_absolute_url())
-        self.assertEqual((parcel.status, parcel.total), (S.BOOKED, Decimal("65.00")))  # 55 + 10 pickup
-        self.assertTrue(parcel.tracking_number.startswith("WP"))
-        self.assertEqual(parcel.sender, self.sender)
-        self.assertEqual(parcel.events.count(), 1)
-        sender_text = self.texts_to("233240000001")[0]
-        self.assertIn(f"Parcel {parcel.tracking_number} booked: Accra to Kumasi, GHS 65.00", sender_text)
-        self.assertIn("A rider will call you", sender_text)
-        self.assertIn("Ama Mensah is sending you a parcel", self.texts_to("233200000002")[0])
-        self.assertEqual(mail.outbox[0].to, ["ama@x.com"])
+class RetiredServiceTests(ParcelTestCase):
+    """The public courier service is gone; parcels are booked only by vendors shipping an order."""
 
-    def test_value_of_contents_is_optional(self):
-        self.book(declared_value="")
-        self.assertEqual(Parcel.objects.get().declared_value, Decimal("0"))
-
-    def test_receiver_pays_is_told_the_amount(self):
-        self.book(payment_method="cash_receiver", pickup_method="dropoff", dropoff_hub=self.hub.pk,
-                  pickup_city="", pickup_region="", delivery_city="Kumasi")
-        parcel = Parcel.objects.get()
-        self.assertEqual((parcel.pickup_city, parcel.pickup_fee), ("Kumasi", Decimal("0.00")))
-        self.assertIn("You'll pay GHS 25.00 on delivery", self.texts_to("233200000002")[0])
-        self.assertIn("drop it off at Kumasi Hub", self.texts_to("233240000001")[0])
-
-    def test_booking_validation(self):
-        cases = [
-            ({"pickup_address": ""}, "pickup_address"),
-            ({"weight_kg": "45"}, "weight_kg"),
-            ({"weight_kg": "0"}, "weight_kg"),
-            ({"insured": "on", "declared_value": "0"}, "declared_value"),
-            ({"receiver_phone": "123"}, "receiver_phone"),
-            ({"pickup_method": "dropoff"}, "dropoff_hub"),
-            ({"no_prohibited_items": ""}, "no_prohibited_items"),
-            ({"payment_method": "online"}, "payment_method"),  # Paystack not configured
-            ({"payment_method": "marketplace"}, "payment_method"),  # only for shop orders
-        ]
-        for overrides, field in cases:
-            resp = self.book(**overrides)
-            self.assertEqual(resp.status_code, 200, overrides)
-            self.assertIn(field, resp.context["form"].errors, overrides)
-        self.assertFalse(Parcel.objects.exists())
-
-    def test_booking_needs_sign_in(self):
-        resp = self.client.post(reverse("parcels:book"), booking_data())
-        self.assertEqual(resp.status_code, 302)
-        self.assertIn(reverse("accounts:login"), resp["Location"])
-
-    @override_settings(**PAYSTACK)
-    def test_online_payment_books_the_parcel_once(self):
-        with mock.patch("payments.paystack.initialize", return_value=CHECKOUT_URL):
-            resp = self.book(payment_method="online")
-            parcel = Parcel.objects.get()
-            self.assertRedirects(resp, reverse("parcels:pay", args=[parcel.tracking_number]), fetch_redirect_response=False)
-            self.assertEqual(parcel.status, S.AWAITING_PAYMENT)
-            self.assertEqual(sms.outbox, [])  # nobody is told before payment
-            resp = self.client.get(reverse("parcels:pay", args=[parcel.tracking_number]))
-            self.assertEqual(resp["Location"], CHECKOUT_URL)
-
-        payment = Payment.objects.get()
-        self.assertEqual((payment.parcel, payment.order, payment.amount), (parcel, None, Decimal("65.00")))
-        self.assertContains(self.client.get(parcel.get_absolute_url()), "Check payment")
-        reply = {"status": True, "data": {"status": "success", "reference": payment.reference, "amount": 6500, "currency": "GHS"}}
-        for _ in range(2):  # return page, then the scheduled check
-            with mock.patch("payments.paystack.verify", return_value=reply), self.captureOnCommitCallbacks(execute=True):
-                resp = self.client.get(reverse("payments:paystack_return"), {"reference": payment.reference})
-            self.assertRedirects(resp, parcel.get_absolute_url())
-        parcel.refresh_from_db()
-        self.assertEqual((parcel.status, parcel.payment_status), (S.BOOKED, Parcel.PaymentStatus.PAID))
-        self.assertEqual(len(self.texts_to("233240000001")), 1)
-        self.assertFalse(parcel.can_cancel)  # paid online: staff handle refunds
-
-    @override_settings(**PAYSTACK)
-    def test_wrong_amount_does_not_book(self):
-        with mock.patch("payments.paystack.initialize", return_value=CHECKOUT_URL):
-            self.book(payment_method="online")
-            parcel = Parcel.objects.get()
-            self.client.get(reverse("parcels:pay", args=[parcel.tracking_number]))
-        payment = Payment.objects.get()
-        reply = {"status": True, "data": {"status": "success", "reference": payment.reference, "amount": 100, "currency": "GHS"}}
-        with mock.patch("payments.paystack.verify", return_value=reply):
-            self.client.get(reverse("payments:paystack_return"), {"reference": payment.reference})
-        parcel.refresh_from_db()
-        self.assertEqual(parcel.status, S.AWAITING_PAYMENT)
+    def test_public_booking_pages_are_gone(self):
+        self.client.force_login(self.sender)
+        for path in ["/parcels/", "/parcels/mine/", "/parcels/business/", "/parcels/business/invoices/INV-1/"]:
+            self.assertEqual(self.client.get(path).status_code, 404, path)
+        self.assertEqual(self.client.get(reverse("parcels:book")).status_code, 404)
+        parcel = self.book()
+        self.assertEqual(self.client.get(f"/parcels/{parcel.tracking_number}/pay/").status_code, 404)
 
     def test_sender_can_cancel_until_collected(self):
         self.book()
@@ -387,20 +318,15 @@ class MarketplaceLinkTests(ParcelTestCase):
 
 class PageTests(ParcelTestCase):
     def test_public_pages_render(self):
-        for url in [reverse("parcels:landing"), reverse("parcels:track"), reverse("core:home")]:
-            self.assertEqual(self.client.get(url).status_code, 200, url)
-        resp = self.client.get(reverse("parcels:landing"), {  # exactly what the price checker sends
-            "pickup_method": "pickup", "pickup_region": "Ashanti", "pickup_city": "Kumasi",
-            "delivery_region": "Greater Accra", "delivery_city": "Accra", "size": "small", "weight_kg": "3",
-        })
-        self.assertContains(resp, "To another region")
-        self.assertEqual(resp.context["result"].delivery_fee, Decimal("64.00"))  # 55 + 1 extra kg x 9
-        self.assertContains(resp, "Doorstep pickup adds GH₵ 10.00")
+        for url in [reverse("parcels:track"), reverse("core:home")]:
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200, url)
+            self.assertNotContains(resp, "Send a parcel")
 
     def test_signed_in_pages_render(self):
         self.book()
         parcel = Parcel.objects.get()
-        for url in [reverse("parcels:book"), reverse("parcels:list"), parcel.get_absolute_url(),
+        for url in [parcel.get_absolute_url(),
                     reverse("parcels:label", args=[parcel.tracking_number])]:
             self.assertEqual(self.client.get(url).status_code, 200, url)
         self.client.force_login(self.dispatcher)

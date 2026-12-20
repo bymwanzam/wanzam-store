@@ -11,7 +11,6 @@ Panels sit outside the scrolling track so the track's overflow can't clip them; 
       <a href="{{ c.url }}" data-mega="{{ c.slug }}"{% if c.groups or c.brands or c.stores or c.products %} aria-controls="mega-{{ c.slug }}" aria-expanded="false"{% endif %}{% if category and c.slug == category.slug or category and c.slug == category.parent.slug or category and c.slug == category.parent.parent.slug %} class="active"{% endif %}>{% include "partials/icon.html" with name=c.icon %}{{ c.name }}</a>
       {% endfor %}
       <a href="{% url 'catalog:store_list' %}">{% include "partials/icon.html" with name="store" %}Stores</a>
-      <a href="{% url 'parcels:landing' %}" class="nav-parcels{% if request.resolver_match.app_name == 'parcels' %} active{% endif %}">{% include "partials/icon.html" with name="truck" %}Parcels</a>
     </div>
     <button class="catnav-arrow next" type="button" aria-label="Scroll categories right" tabindex="-1" hidden>{% include "partials/icon.html" with name="chevron-right" %}</button>
   </div>
@@ -79,7 +78,6 @@ Panels sit outside the scrolling track so the track's overflow can't clip them; 
           <li><a href="{% url 'catalog:product_list' %}">{% include "partials/icon.html" with name="grid" %}<span>All products</span></a></li>
           <li><a href="{% url 'catalog:product_list' %}?on_sale=1">{% include "partials/icon.html" with name="tag" %}<span>Deals</span></a></li>
           <li><a href="{% url 'catalog:store_list' %}">{% include "partials/icon.html" with name="store" %}<span>Stores</span></a></li>
-          <li><a href="{% url 'parcels:landing' %}">{% include "partials/icon.html" with name="truck" %}<span>Send a parcel</span></a></li>
           <li><a href="{% url 'core:sell' %}">{% include "partials/icon.html" with name="box" %}<span>Sell on {{ SITE_NAME }}</span></a></li>
         </ul>
         <ul class="drawer-list drawer-extra">

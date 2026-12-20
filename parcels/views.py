@@ -5,7 +5,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Q
 from django.http import Http404, JsonResponse
 from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -13,13 +13,11 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from orders.models import Order, OrderItem
-from payments import paystack, services as payment_services
-from payments.paystack import configured as paystack_configured
 
 from . import codes, services, settlements
-from .forms import AssignForm, BookingForm, BusinessApplyForm, QuoteForm, StatusForm, TrackForm
+from .forms import AssignForm, BookingForm, QuoteForm, StatusForm, TrackForm
 from .maps import parcel_map
-from .models import BusinessAccount, Hub, Invoice, Parcel, Rate, Rider
+from .models import Hub, Parcel, Rider
 from .pricing import NoRate, quote_from
 
 S = Parcel.Status
@@ -65,24 +63,6 @@ def dispatcher_required(view):
 
 
 # ---- Public pages ------------------------------------------------------------------
-
-def landing(request):
-    quote_form = QuoteForm(request.GET if "delivery_city" in request.GET else None)
-    result = None
-    if quote_form.is_bound and quote_form.is_valid():
-        try:
-            result = quote_from(quote_form.cleaned_data)
-        except NoRate:
-            messages.error(request, "Sorry, we don't deliver on that route yet.")
-    return render(request, "parcels/landing.html", {
-        "quote_form": quote_form,
-        "result": result,
-        "track_form": TrackForm(),
-        "rates": Rate.objects.all(),
-        "hubs": Hub.objects.filter(is_active=True),
-        "pickup_fee": settings.PARCEL_PICKUP_FEE,
-    })
-
 
 def quote_json(request):
     """Live price for the booking form. Prices are always worked out again when the parcel is booked."""
@@ -157,23 +137,21 @@ def _marketplace_items(request, number):
 
 @login_required
 def book(request):
+    """A vendor shipping the accepted items of a marketplace order (the public courier service was retired)."""
     user = request.user
-    store = order = None
-    items = []
-    if request.GET.get("order"):
-        store, order, items = _marketplace_items(request, request.GET["order"])
-        if order.status == Order.Status.CANCELLED or not items:
-            messages.info(request, "Accept the items first. Items that already have a parcel can't be sent again.")
-            return redirect("stores:order_detail", number=order.number)
+    if not request.GET.get("order"):
+        raise Http404("Parcels are booked from a marketplace order.")
+    store, order, items = _marketplace_items(request, request.GET["order"])
+    if order.status == Order.Status.CANCELLED or not items:
+        messages.info(request, "Accept the items first. Items that already have a parcel can't be sent again.")
+        return redirect("stores:order_detail", number=order.number)
 
-    initial = _booking_initial(request, user, store, order, items)
-    business = services.business_for(user) if order is None else None
-    form = BookingForm(request.POST or None, initial=initial, marketplace=order is not None, business=business)
+    initial = _booking_initial(request, store, order, items)
+    form = BookingForm(request.POST or None, initial=initial, marketplace=True, business=None)
     if request.method == "POST" and form.is_valid():
         parcel = form.save(commit=False)
-        if order is not None:
-            parcel.payment_method = Parcel.PaymentMethod.MARKETPLACE
-            parcel.order, parcel.store = order, store
+        parcel.payment_method = Parcel.PaymentMethod.MARKETPLACE
+        parcel.order, parcel.store = order, store
         try:
             parcel = services.book(parcel, by=user, order_items=items)
         except NoRate:
@@ -181,8 +159,6 @@ def book(request):
         except services.BookingError as exc:
             messages.error(request, str(exc))
         else:
-            if parcel.status == S.AWAITING_PAYMENT:
-                return redirect("parcels:pay", number=parcel.tracking_number)
             messages.success(request, f"Parcel booked! Your tracking number is {parcel.tracking_number}.")
             return redirect(parcel)
     return render(request, "parcels/book.html", {
@@ -192,48 +168,25 @@ def book(request):
     })
 
 
-def _booking_initial(request, user, store, order, items):
-    if order is not None:
-        return {
-            "sender_name": store.name, "sender_phone": store.phone or user.phone,
-            "sender_email": store.email or user.email, "pickup_city": store.city,
-            "receiver_name": order.full_name, "receiver_phone": order.phone,
-            "delivery_address": order.address, "delivery_city": order.city, "delivery_region": order.region,
-            "description": ", ".join(f"{i.quantity} x {i.product_name}" for i in items)[:200],
-            "declared_value": sum(i.line_total for i in items), "instructions": order.notes[:200],
-            "pickup_method": Parcel.PickupMethod.PICKUP,
-            # The customer chose to collect at a pickup station.
-            **({"delivery_method": Parcel.DeliveryMethod.STATION, "delivery_hub": order.pickup_station_id,
-                "delivery_address": ""} if order.pickup_station_id else {}),
-        }
-    initial = {"sender_name": user.get_full_name(), "sender_phone": user.phone, "sender_email": user.email}
-    last = user.parcels.filter(order__isnull=True).first()
-    if last:  # most people send from the same place
-        initial.update(
-            sender_name=last.sender_name, sender_phone=last.sender_phone, pickup_method=last.pickup_method,
-            dropoff_hub=last.dropoff_hub_id, pickup_address=last.pickup_address,
-            pickup_city=last.pickup_city, pickup_region=last.pickup_region,
-        )
-    # Carry over what was typed into the price checker.
-    for key in ("pickup_city", "pickup_region", "delivery_city", "delivery_region", "size", "weight_kg"):
-        if request.GET.get(key):
-            initial[key] = request.GET[key]
-    return initial
-
-
-@login_required
-def my_parcels(request):
-    parcels = request.user.parcels.select_related("rider__user")
-    status = request.GET.get("status", "")
-    if status == "active":
-        parcels = parcels.exclude(status__in=Parcel.FINISHED)
-    page = Paginator(parcels, 20).get_page(request.GET.get("page"))
-    return render(request, "parcels/list.html", {"page": page, "status": status})
+def _booking_initial(request, store, order, items):
+    user = request.user
+    return {
+        "sender_name": store.name, "sender_phone": store.phone or user.phone,
+        "sender_email": store.email or user.email, "pickup_city": store.city,
+        "receiver_name": order.full_name, "receiver_phone": order.phone,
+        "delivery_address": order.address, "delivery_city": order.city, "delivery_region": order.region,
+        "description": ", ".join(f"{i.quantity} x {i.product_name}" for i in items)[:200],
+        "declared_value": sum(i.line_total for i in items), "instructions": order.notes[:200],
+        "pickup_method": Parcel.PickupMethod.PICKUP,
+        # The customer chose to collect at a pickup station.
+        **({"delivery_method": Parcel.DeliveryMethod.STATION, "delivery_hub": order.pickup_station_id,
+            "delivery_address": ""} if order.pickup_station_id else {}),
+    }
 
 
 @login_required
 def detail(request, number):
-    parcel = get_object_or_404(Parcel.objects.select_related("rider__user", "dropoff_hub", "order"), tracking_number=number)
+    parcel = get_object_or_404(Parcel.objects.select_related("rider__user", "dropoff_hub", "order", "store"), tracking_number=number)
     if not can_view(request.user, parcel):
         raise Http404
     events = list(parcel.events.filter(is_public=True))
@@ -243,7 +196,6 @@ def detail(request, number):
         "map_data": parcel_map(parcel, events, precise=True),
         "steps": _progress(parcel),
         "can_manage": can_manage(request.user, parcel),
-        "online_on": paystack_configured(),
     })
 
 
@@ -257,22 +209,6 @@ def cancel(request, number):
         services.cancel(parcel, by=request.user, reason="Cancelled by the sender.")
         messages.success(request, f"Parcel {parcel.tracking_number} was cancelled.")
     return redirect(parcel)
-
-
-@login_required
-def pay(request, number):
-    """Send the sender to Paystack to pay for a parcel."""
-    parcel = get_object_or_404(Parcel, tracking_number=number, sender=request.user)
-    if parcel.status != S.AWAITING_PAYMENT or parcel.is_paid:
-        return redirect(parcel)
-    if payment_services.check_recent(parcel):
-        messages.success(request, "Your earlier payment went through. Your parcel is booked.")
-        return redirect(parcel)
-    try:
-        return redirect(payment_services.start_checkout(request, parcel=parcel))
-    except paystack.PaystackError as exc:
-        messages.error(request, f"Online payment could not start: {exc}")
-        return redirect(parcel)
 
 
 @login_required
@@ -490,42 +426,4 @@ def manage(request, number):
         "status_form": status_form,
         "assign_form": assign_form,
         "next_steps": [(s, Parcel.Status(s).label) for s in next_steps],
-    })
-
-
-
-# ---- Business accounts -------------------------------------------------------------
-
-@login_required
-def business(request):
-    """Apply for a business account, or see it: what's not billed yet and the invoices."""
-    account = request.user.business_accounts.first()
-    if account is None:
-        form = BusinessApplyForm(request.POST or None, initial={
-            "contact_name": request.user.get_full_name(), "email": request.user.email, "phone": request.user.phone,
-        })
-        if request.method == "POST" and form.is_valid():
-            account = form.save()
-            account.members.add(request.user)
-            messages.success(request, "Thanks! We'll review your business account and let you know.")
-            return redirect("parcels:business")
-        return render(request, "parcels/business.html", {"form": form})
-    unbilled = account.unbilled()
-    return render(request, "parcels/business.html", {
-        "account": account,
-        "unbilled_total": unbilled.aggregate(s=Sum("total"))["s"] or 0,
-        "unbilled_count": unbilled.count(),
-        "invoices": account.invoices.all()[:24],
-        "owed": account.owed(),
-    })
-
-
-@login_required
-def invoice(request, number):
-    inv = get_object_or_404(Invoice.objects.select_related("account"), number=number)
-    staff = request.user.is_staff and request.user.has_perm("parcels.view_invoice")
-    if not (staff or inv.account.members.filter(pk=request.user.pk).exists()):
-        raise Http404
-    return render(request, "parcels/invoice.html", {
-        "invoice": inv, "parcels": inv.parcels.order_by("created_at"),
     })

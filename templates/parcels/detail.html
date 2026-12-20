@@ -4,7 +4,7 @@
 {% block account %}
 <section class="vx-hero vx-hero-teal ops-hero">
   <div>
-    <p class="vx-eyebrow"><a href="{% url 'parcels:list' %}">← My parcels</a></p>
+    <p class="vx-eyebrow">{% if parcel.order and parcel.store_id and parcel.store.owner_id == user.pk %}<a href="{% url 'stores:order_detail' parcel.order.number %}">← Order {{ parcel.order.number }}</a>{% else %}<a href="{% url 'accounts:profile' %}">← My account</a>{% endif %}</p>
     <h1><span class="ops-hero-no">{{ parcel.tracking_number }}</span> <span class="pc-status">{{ parcel.get_status_display }}</span></h1>
     <p class="vx-hero-sub">Booked {{ parcel.created_at|date:"j F Y, H:i" }} · {{ parcel.get_route_display }}{% if parcel.order %} · for order {{ parcel.order.number }}{% endif %}</p>
   </div>
@@ -18,14 +18,7 @@
 {% if parcel.status == "awaiting_payment" %}
 <div class="vx-alert pc-alert">
   {% include "partials/icon.html" with name="phone" %}
-  <span><b>Payment needed.</b> Your parcel is booked as soon as it's paid.
-    {% with last=parcel.payments.first %}{% if online_on and last.status == "initialized" and last.provider == "paystack" %}<br><span class="vx-sub">Already approved it on your phone? Check before paying again.</span>{% endif %}{% endwith %}</span>
-  {% if online_on %}
-  <span class="pc-alert-actions">
-    {% with last=parcel.payments.first %}{% if last.status == "initialized" and last.provider == "paystack" %}<a class="btn btn-ghost btn-sm" href="{% url 'payments:paystack_return' %}?reference={{ last.reference }}">Check payment</a>{% endif %}{% endwith %}
-    <a class="btn btn-brand btn-sm" href="{% url 'parcels:pay' parcel.tracking_number %}">Pay {{ parcel.total|money }} now</a>
-  </span>
-  {% endif %}
+  <span><b>Not paid.</b> This parcel was never paid for, so it won't be collected. {{ SITE_NAME }} no longer books parcels outside marketplace orders.</span>
 </div>
 {% elif parcel.status == "booked" %}
 <div class="vx-alert pc-alert pc-alert-teal">

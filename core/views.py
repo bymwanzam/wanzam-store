@@ -81,7 +81,7 @@ def about(request):
     return render(request, "core/about.html")
 
 
-PRIVACY_UPDATED = date(2026, 12, 11)  # change this whenever templates/core/privacy.html changes
+PRIVACY_UPDATED = date(2026, 12, 20)  # change this whenever templates/core/privacy.html changes
 
 
 def privacy(request):

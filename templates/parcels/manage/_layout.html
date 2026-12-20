@@ -24,7 +24,6 @@
 {% endif %}
 <p class="vx-nav-label">Shortcuts</p>
 <a href="{% url 'parcels:track' %}">{% include "partials/icon.html" with name="search" %} Track a parcel</a>
-<a href="{% url 'parcels:book' %}">{% include "partials/icon.html" with name="plus" %} Book a parcel</a>
 {% if user.is_staff %}<a href="{% url 'admin:parcels_parcel_changelist' %}">{% include "partials/icon.html" with name="settings" %} Parcels in admin</a>{% endif %}
 {% endwith %}
 {% endblock %}

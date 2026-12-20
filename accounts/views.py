@@ -108,9 +108,7 @@ def _overview(user):
     from django.db.models import Count, Q, Sum
 
     from orders.models import Order
-    from parcels.models import Parcel
-
-    O, P = Order.Status, Parcel.Status
+    O = Order.Status
     orders = user.orders.all()
     counts = orders.aggregate(
         total=Count("id"),
@@ -122,14 +120,10 @@ def _overview(user):
     spent = orders.exclude(status=O.CANCELLED).filter(
         Q(payment_status=Order.PaymentStatus.PAID) | Q(status=O.DELIVERED)
     ).aggregate(s=Sum("total"))["s"] or 0
-    parcels = Parcel.objects.filter(sender=user)
-    moving = [P.BOOKED, P.PICKED_UP, P.IN_TRANSIT, P.OUT_FOR_DELIVERY, P.FAILED_ATTEMPT]
     return {
         "recent_orders": orders.prefetch_related("items")[:5],
         "order_counts": counts,
         "spent": spent,
-        "parcels_moving": parcels.filter(status__in=moving).count(),
-        "recent_parcels": parcels.filter(status__in=moving + [P.AWAITING_PAYMENT])[:3],
     }
 
 

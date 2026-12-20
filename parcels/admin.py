@@ -234,16 +234,12 @@ class BusinessAccountAdmin(admin.ModelAdmin):
     list_filter = ["status"]
     search_fields = ["name", "contact_name", "email", "phone"]
     filter_horizontal = ["members"]
-    actions = ["approve", "suspend"]
+    # The courier service was retired: accounts are kept for their history and any invoices still unpaid.
+    actions = ["suspend"]
 
     @admin.display(description="owed")
     def owed_now(self, obj):
         return obj.owed()
-
-    @admin.action(description="Approve selected accounts")
-    def approve(self, request, queryset):
-        n = queryset.update(status=BusinessAccount.Status.APPROVED)
-        self.message_user(request, f"{n} account(s) approved.")
 
     @admin.action(description="Suspend selected accounts (no new parcels on account)")
     def suspend(self, request, queryset):
@@ -271,10 +267,10 @@ class InvoiceAdmin(admin.ModelAdmin):
                        "status", "paid_at"]
     fields = readonly_fields + ["payment_reference"]
     inlines = [InvoiceParcelInline]
-    actions = ["mark_paid", "resend"]
+    actions = ["mark_paid"]
 
     def has_add_permission(self, request):
-        return False  # made by `make_invoices` (automatically on the 1st)
+        return False  # invoices were made monthly while the courier service ran; it has been retired
 
     def has_delete_permission(self, request, obj=None):
         return False
@@ -283,11 +279,3 @@ class InvoiceAdmin(admin.ModelAdmin):
     def mark_paid(self, request, queryset):
         n = sum(1 for inv in queryset if inv.mark_paid())
         self.message_user(request, f"{n} invoice(s) marked paid.")
-
-    @admin.action(description="Email selected invoices to the business again")
-    def resend(self, request, queryset):
-        from .invoicing import send_invoice
-
-        for inv in queryset:
-            send_invoice(inv.pk)
-        self.message_user(request, f"{queryset.count()} invoice(s) sent.")

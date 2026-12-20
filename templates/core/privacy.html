@@ -7,7 +7,7 @@
   <header class="pv-head">
     <p class="pv-eyebrow">Legal</p>
     <h1>Privacy Policy</h1>
-    <p class="pv-lead">This policy explains what personal information {{ SITE_NAME }} collects when you shop, sell or send a parcel with us, why we need it, who we share it with and the choices you have. It is written to meet Ghana's Data Protection Act, 2012 (Act 843).</p>
+    <p class="pv-lead">This policy explains what personal information {{ SITE_NAME }} collects when you shop or sell with us, why we need it, who we share it with and the choices you have. It is written to meet Ghana's Data Protection Act, 2012 (Act 843).</p>
     <p class="pv-updated">Last updated {{ updated|date:"j F Y" }}</p>
   </header>
 
@@ -34,7 +34,7 @@
     <article class="card prose pv-body">
       <section id="who-we-are">
         <h2>1. Who we are</h2>
-        <p>{{ SITE_NAME }} is an online marketplace in Ghana where independent local sellers offer their products, and where you can book parcel deliveries. In this policy “we”, “us” and “our” mean {{ SITE_NAME }}{% if site.address %}, {{ site.address }}{% endif %}. We are the <strong>data controller</strong> for the personal information described here, as defined in the Data Protection Act, 2012 (Act 843){% if site.dpc_registration %}, and are registered with the Data Protection Commission of Ghana under number <strong>{{ site.dpc_registration }}</strong>{% endif %}.</p>
+        <p>{{ SITE_NAME }} is an online marketplace in Ghana where independent local sellers offer their products, and where we deliver orders with our own riders and pickup stations. In this policy “we”, “us” and “our” mean {{ SITE_NAME }}{% if site.address %}, {{ site.address }}{% endif %}. We are the <strong>data controller</strong> for the personal information described here, as defined in the Data Protection Act, 2012 (Act 843){% if site.dpc_registration %}, and are registered with the Data Protection Commission of Ghana under number <strong>{{ site.dpc_registration }}</strong>{% endif %}.</p>
         <p>We follow the principles of the Act: we collect only what we need for a clear purpose, use it only for that purpose, keep it accurate, protect it, keep it no longer than necessary, are open about what we do with it, and let you see and correct it.</p>
         <p>Each seller on {{ SITE_NAME }} runs their own store. When you buy from a seller, they receive the details they need to prepare and deliver your order and must use them only for that.</p>
       </section>
@@ -46,7 +46,7 @@
           <li><strong>Your account:</strong> your name, email address, phone number and password. Your password is stored scrambled (hashed); nobody at {{ SITE_NAME }} can read it.</li>
           {% if GOOGLE_SIGN_IN %}<li><strong>Signing in with Google:</strong> if you choose "Continue with Google", Google tells us your name, your email address and an account number that identifies your Google account. We use these only to create your account and sign you in. We don't get your Google password, contacts or anything else from your Google account. See Google's own privacy policy for what Google keeps.</li>{% endif %}
           <li><strong>Orders:</strong> the delivery name, phone number, address, city and region you enter at checkout, what you ordered and any coupon used.</li>
-          <li><strong>Parcels:</strong> sender and recipient names, phone numbers, addresses, the map pin you choose, and a description and declared value of the parcel.</li>
+          <li><strong>Deliveries:</strong> when we deliver an order, the recipient's name, phone number and address (or the pickup station chosen), the seller's pickup details, and what is in the parcel. We no longer book parcels for the public, but we keep the records of parcels and business accounts from that service (see <a href="#retention">How long we keep it</a>).</li>
           <li><strong>Selling with us:</strong> your store's details and the Mobile Money or bank account (number, network or bank, and account name) we pay your earnings into.</li>
           <li><strong>Reviews and wishlists:</strong> the reviews you write (shown publicly with your first name) and the products you save.</li>
           <li><strong>Newsletter:</strong> your email address, if you sign up for deal emails.</li>
@@ -55,7 +55,7 @@
         <h3>Information collected as you use the site</h3>
         <ul>
           <li><strong>Payments:</strong> online payments are handled by our payment provider, Paystack. You enter your card or Mobile Money details on their secure page. We never see or store your card number, card security code or Mobile Money PIN. We keep only the payment reference, amount and whether it succeeded.</li>
-          <li><strong>Rider location:</strong> while a rider is delivering a parcel, their phone can share its position so senders can follow the delivery on a map. We do not track shoppers' locations.</li>
+          <li><strong>Rider location:</strong> while a rider is delivering a parcel, their phone can share its position so the customer and the seller can follow the delivery on a map. We do not track shoppers' locations.</li>
           <li><strong>Security records:</strong> your internet (IP) address and the times of sign-in attempts and password resets, used to block people trying to break into accounts.</li>
           <li><strong>Cookies:</strong> small files that keep you signed in and remember your cart. See <a href="#cookies">Cookies</a> below.</li>
         </ul>
@@ -65,7 +65,7 @@
         <h2>3. How we use it</h2>
         <ul>
           <li>To create and run your account, and to keep it secure.</li>
-          <li>To take payment for your orders and parcels, and to deliver them.</li>
+          <li>To take payment for your orders, and to deliver them.</li>
           <li>To send you order and delivery updates by email and text message. These are part of the service, so they continue even if you are not on our newsletter.</li>
           <li>To pay sellers and riders what they have earned.</li>
           <li>To answer your questions and sort out problems with orders, returns and refunds.</li>
@@ -79,7 +79,7 @@
         <h2>4. Our legal grounds</h2>
         <p>Act 843 allows us to use personal information only on certain grounds. We rely on these:</p>
         <ul>
-          <li><strong>A contract with you:</strong> to run your account, process your orders and parcels, take payment and deliver, and to pay sellers and riders.</li>
+          <li><strong>A contract with you:</strong> to run your account, process your orders, take payment and deliver, and to pay sellers and riders.</li>
           <li><strong>Your consent:</strong> for our newsletter and for a rider's phone sharing its location during deliveries. You can withdraw your consent at any time; this does not affect what we did before.</li>
           <li><strong>Legal obligations:</strong> to keep tax and accounting records and to respond to lawful requests from the authorities.</li>
           <li><strong>Legitimate interests:</strong> to keep the marketplace secure, prevent fraud and fix problems, in ways that respect your rights.</li>
@@ -135,7 +135,7 @@
 
       <section id="retention">
         <h2>9. How long we keep it</h2>
-        <p>We keep personal information only for as long as we need it for the purposes in this policy or as the law requires. We keep your account details for as long as your account is open. Order, payment and payout records are kept for as long as the law requires for tax and accounting, even after an account is closed. Security records and riders' live positions are kept only for a short time. If you unsubscribe from the newsletter, we stop emailing you straight away. When we no longer need information, we delete it or remove anything that identifies you.</p>
+        <p>We keep personal information only for as long as we need it for the purposes in this policy or as the law requires. We keep your account details for as long as your account is open. Order, parcel, payment, invoice and payout records, including those from our former public parcel service, are kept for as long as the law requires for tax and accounting, even after an account is closed. Security records and riders' live positions are kept only for a short time. If you unsubscribe from the newsletter, we stop emailing you straight away. When we no longer need information, we delete it or remove anything that identifies you.</p>
       </section>
 
       <section id="your-rights">

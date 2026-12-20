@@ -6,7 +6,7 @@
 <div class="container pc-narrow">
   <section class="sx-hero pc-hero-teal">
     <div class="sx-hero-text">
-      <nav class="sx-crumbs" aria-label="Breadcrumb"><a href="{% url 'parcels:landing' %}">Parcels</a> <span>›</span> <span aria-current="page">Track</span></nav>
+      <nav class="sx-crumbs" aria-label="Breadcrumb"><a href="{% url 'core:home' %}">Home</a> <span>›</span> <span aria-current="page">Track</span></nav>
       <h1>Track a parcel</h1>
       <p>Enter the tracking number from your text message or label. It starts with WP.</p>
       <form class="track-input pc-track-hero" action="{% url 'parcels:track' %}" method="get">

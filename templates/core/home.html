@@ -66,20 +66,6 @@
   </section>
   {% endif %}
 
-  <section class="section parcel-band">
-    <div>
-      <span class="eyebrow">New · {{ SITE_NAME }} Parcels</span>
-      <h2>Send a parcel anywhere in Ghana</h2>
-      <p>Not just shop orders: send anything to anyone, with doorstep pickup, live tracking and SMS updates.</p>
-    </div>
-    <form action="{% url 'parcels:track' %}" method="get" class="track-input">
-      <label class="sr-only" for="home-track">Tracking number</label>
-      <input id="home-track" type="text" name="number" placeholder="Tracking number, e.g. WP7K3MZQ2A">
-      <button class="btn" type="submit">Track</button>
-      <a class="btn btn-ghost" href="{% url 'parcels:book' %}">Send a parcel</a>
-    </form>
-  </section>
-
   {% if categories %}
   <section class="section">
     <div class="section-head"><div><span class="sx-eyebrow">Browse</span><h2>Shop by category</h2></div><a href="{% url 'catalog:product_list' %}">See everything →</a></div>

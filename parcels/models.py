@@ -477,9 +477,6 @@ class Invoice(models.Model):
     def __str__(self):
         return self.number
 
-    def get_absolute_url(self):
-        return reverse("parcels:invoice", args=[self.number])
-
     @property
     def is_overdue(self):
         return self.status == self.Status.UNPAID and timezone.localdate() > self.due_date

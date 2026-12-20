@@ -8,7 +8,7 @@ from payments.paystack import configured as paystack_configured
 from orders.forms import GHANA_REGIONS
 from stores.forms import _check_image
 
-from .models import BusinessAccount, Hub, Parcel, Rider
+from .models import Hub, Parcel, Rider
 
 REGION_CHOICES = [(r, r or "Select region") for r in GHANA_REGIONS]
 
@@ -200,14 +200,3 @@ class StatusForm(forms.Form):
 
     def clean_proof_photo(self):
         return _check_image(self.cleaned_data.get("proof_photo"))
-
-
-class BusinessApplyForm(forms.ModelForm):
-    class Meta:
-        model = BusinessAccount
-        fields = ["name", "contact_name", "email", "phone", "address", "tax_number"]
-        help_texts = {"address": "Shown on your invoices."}
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["phone"].validators.append(validate_phone)

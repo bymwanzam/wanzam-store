@@ -54,7 +54,7 @@ class ProductAdmin(admin.ModelAdmin):
 
     list_display = ["name", "store", "category", "brand", "price", "stock", "is_active", "is_featured", "created_at"]
     list_editable = ["is_active", "is_featured"]
-    list_filter = ["is_active", "is_featured", "category", "store"]
+    list_filter = ["is_active", "sales_channel", "is_featured", "category", "store"]
     search_fields = ["name", "store__name", "brand__name"]
     prepopulated_fields = {"slug": ["name"]}
     autocomplete_fields = ["category", "brand"]

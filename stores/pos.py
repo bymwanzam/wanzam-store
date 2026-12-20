@@ -72,6 +72,8 @@ def record_sale(store, raw_lines, *, payment_method, discount=0, tendered=None, 
             variant = variants.get(variant_id) if variant_id else None
             if product is None or (variant_id and (variant is None or variant.product_id != product_id)):
                 raise SaleError("One of the items is no longer in your store. Refresh the page and try again.")
+            if not (product.is_active and product.sold_in_store):
+                raise SaleError(f"{product.name} is not set to be sold in your shop. Change it in Products › Edit.")
             if variant_id is None and product.has_variants:
                 raise SaleError(f"Choose an option for {product.name}.")
             if variant is not None and not variant.is_active:

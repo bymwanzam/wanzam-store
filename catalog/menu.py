@@ -11,7 +11,7 @@ from django.dispatch import receiver
 
 from stores.models import Store
 
-from .models import Brand, Category, Product
+from .models import SOLD_ONLINE, Brand, Category, Product
 
 CACHE_KEY = "catalog:menu:v2"
 MENU_TTL = 10 * 60
@@ -56,7 +56,8 @@ def build_menu():
         products = (Product.objects.visible().filter(category_id__in=ids)
                     .annotate(sold=sold).order_by("-is_featured", "-sold", "-created_at")[:PER_COLUMN])
         stores = (Store.objects.filter(status=Store.Status.APPROVED)
-                  .annotate(n=Count("products", filter=Q(products__is_active=True, products__category_id__in=ids)))
+                  .annotate(n=Count("products", filter=Q(products__is_active=True, products__sales_channel__in=SOLD_ONLINE,
+                                                    products__category_id__in=ids)))
                   .filter(n__gt=0).order_by("-n", "name")[:PER_COLUMN])
         brands = (Brand.objects
                   .annotate(n=Count("products", filter=Q(products__in=Product.objects.visible().filter(category_id__in=ids))))

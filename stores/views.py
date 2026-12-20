@@ -284,8 +284,8 @@ def payout_detail(request, store, pk):
 # ---- Point of sale (walk-in customers at the vendor's own shop) ----------------------------
 
 def _pos_products(store):
-    """Everything the vendor can ring up, listed or not, as plain data for the register."""
-    products = store.products.prefetch_related("variants").select_related("category").order_by("name")
+    """What the vendor sells at their shop (listed, and set to in store or both), as plain data for the register."""
+    products = store.products.for_pos().prefetch_related("variants").select_related("category").order_by("name")
     out = []
     for p in products:
         variants = [{"id": v.pk, "name": v.name, "price": str(v.unit_price), "stock": v.stock, "barcode": v.barcode}

@@ -6,13 +6,14 @@
 <div class="card">
   {% if page.object_list %}
   <table class="table stack">
-    <thead><tr><th>Product</th><th>Price</th><th>Stock</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>Product</th><th>Price</th><th>Stock</th><th>Sold</th><th>Status</th><th></th></tr></thead>
     <tbody>
     {% for p in page.object_list %}
       <tr>
         <td><div class="line-item">{% if p.image %}<img src="{{ p.image.url }}" alt="">{% else %}<span class="no-img">{{ p.name|first }}</span>{% endif %}<span><strong>{{ p.name }}</strong><br><span class="small muted">{{ p.category.name }}</span></span></div></td>
-        <td>{{ p.price|money }}{% if p.on_sale %}<br><span class="small muted" style="text-decoration:line-through">{{ p.compare_at_price|money }}</span>{% endif %}</td>
+        <td>{{ p.price|money }}{% if p.compare_at_price and p.compare_at_price > p.price %}<br><span class="small muted" style="text-decoration:line-through">{{ p.compare_at_price|money }}</span>{% endif %}</td>
         <td><span class="pill {% if p.stock == 0 %}cancelled{% elif p.stock <= 5 %}pending{% else %}delivered{% endif %}">{{ p.stock }}</span></td>
+        <td class="small">{% if p.sales_channel == "both" %}Online + shop{% elif p.sales_channel == "online" %}Online only{% else %}Shop only{% endif %}</td>
         <td>{% if p.is_active %}<span class="pill delivered">Listed</span>{% else %}<span class="pill">Hidden</span>{% endif %}</td>
         <td style="text-align:right;white-space:nowrap"><a class="btn btn-ghost btn-sm" href="{% url 'stores:product_edit' p.pk %}">Edit</a> <a class="btn btn-ghost btn-sm" href="{% url 'stores:product_delete' p.pk %}">Delete</a></td>
       </tr>

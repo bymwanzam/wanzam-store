@@ -100,10 +100,10 @@ class ProductForm(forms.ModelForm):
     class Meta:
         model = Product
         fields = [
-            "name", "category", "short_description", "description",
+            "sales_channel", "name", "category", "short_description", "description",
             "price", "compare_at_price", "stock", "barcode", "weight_kg", "warranty", "variant_label", "image", "is_active",
         ]
-        widgets = {"description": forms.Textarea(attrs={"rows": 6})}
+        widgets = {"description": forms.Textarea(attrs={"rows": 6}), "sales_channel": forms.RadioSelect}
         labels = {"image": "Main photo", "variant_label": "Options customers choose"}
 
     def __init__(self, *args, **kwargs):
@@ -115,6 +115,11 @@ class ProductForm(forms.ModelForm):
             self.fields["brand_name"].initial = self.instance.brand.name
         self.fields["weight_kg"].required = False  # empty keeps the usual 0.5 kg
         self.fields["barcode"].widget.attrs.update({"autocomplete": "off"})
+        # A page opened before this choice existed doesn't send it: keep what the product had (both, when new).
+        self.fields["sales_channel"].required = False
+
+    def clean_sales_channel(self):
+        return self.cleaned_data.get("sales_channel") or self.instance.sales_channel or Product.Channel.BOTH
 
     def clean_barcode(self):
         code = clean_barcode(self.cleaned_data.get("barcode"))

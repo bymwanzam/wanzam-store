@@ -13,7 +13,7 @@ from django.views.decorators.http import require_POST
 from stores.models import Store, StoreFollow
 
 from .forms import ReviewForm
-from .models import Brand, Category, FlashSale, Product, Review, WishlistItem
+from .models import SOLD_ONLINE, Brand, Category, FlashSale, Product, Review, WishlistItem
 
 SORTS = {
     "new": ("Newest", "-created_at"),
@@ -158,7 +158,7 @@ def review_submit(request, slug):
 def store_list(request):
     stores = (
         Store.objects.filter(status=Store.Status.APPROVED)
-        .annotate(product_count=Count("products", filter=Q(products__is_active=True)))
+        .annotate(product_count=Count("products", filter=Q(products__is_active=True, products__sales_channel__in=SOLD_ONLINE)))
     )
     return render(request, "catalog/store_list.html", {"stores": stores})
 
@@ -236,7 +236,8 @@ def _safe_next(request, fallback):
 @login_required
 def wishlist(request):
     items = request.user.wishlist.select_related("product__store", "product__category").prefetch_related("product__variants")
-    products = FlashSale.attach(i.product for i in items if i.product.is_active and i.product.store.status == Store.Status.APPROVED)
+    products = FlashSale.attach(i.product for i in items if i.product.is_active and i.product.sold_online
+                                  and i.product.store.status == Store.Status.APPROVED)
     return render(request, "catalog/wishlist.html", {"products": products})
 
 

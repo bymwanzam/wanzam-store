@@ -110,10 +110,19 @@ class Brand(models.Model):
         return brand or cls.objects.create(name=name)
 
 
+# Where a vendor sells a product: on the website, to walk-in customers at their shop, or both.
+SOLD_ONLINE = ("both", "online")
+SOLD_IN_STORE = ("both", "in_store")
+
+
 class ProductQuerySet(models.QuerySet):
     def visible(self):
-        """Products customers may see: listed, from an approved store."""
-        return self.filter(is_active=True, store__status=Store.Status.APPROVED)
+        """Products customers may see online: listed, sold online, from an approved store."""
+        return self.filter(is_active=True, sales_channel__in=SOLD_ONLINE, store__status=Store.Status.APPROVED)
+
+    def for_pos(self):
+        """Products the vendor can ring up at their shop."""
+        return self.filter(is_active=True, sales_channel__in=SOLD_IN_STORE)
 
 
 class Product(models.Model):
@@ -144,6 +153,16 @@ class Product(models.Model):
         help_text="Optional. The number under the barcode on the item or box, so you can scan it at your point of sale.",
     )
     image = models.ImageField(upload_to="products/", blank=True)
+    class Channel(models.TextChoices):
+        BOTH = "both", "Online and in my shop"
+        ONLINE = "online", "Online only"
+        IN_STORE = "in_store", "In my shop only"
+
+    sales_channel = models.CharField(
+        "where you sell it", max_length=10, choices=Channel.choices, default=Channel.BOTH,
+        help_text="Online: customers order it on the website. In my shop: you sell it to walk-in customers "
+                  "with the point of sale. Both share the same stock.",
+    )
     is_active = models.BooleanField("listed", default=True)
     is_featured = models.BooleanField(default=False, help_text="Shown on the home page (set by admins).")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -165,6 +184,14 @@ class Product(models.Model):
 
     def get_absolute_url(self):
         return reverse("catalog:product_detail", args=[self.slug])
+
+    @property
+    def sold_online(self):
+        return self.sales_channel in SOLD_ONLINE
+
+    @property
+    def sold_in_store(self):
+        return self.sales_channel in SOLD_IN_STORE
 
     @property
     def in_stock(self):

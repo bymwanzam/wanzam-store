@@ -13,7 +13,7 @@ from django.views.decorators.http import require_POST
 
 from accounts import ratelimit as rl
 
-from catalog.models import Category, FlashSale, Product
+from catalog.models import SOLD_ONLINE, Category, FlashSale, Product
 
 from .models import Banner, HelpTopic, NewsletterSubscriber, SiteSettings
 from stores.models import Store
@@ -71,7 +71,7 @@ def home(request):
         "deals": FlashSale.attach(visible.filter(compare_at_price__gt=F("price")).order_by("-updated_at")[:5]),
         "categories": categories,
         "stores": Store.objects.filter(status=Store.Status.APPROVED).annotate(
-            product_count=Count("products", filter=Q(products__is_active=True))
+            product_count=Count("products", filter=Q(products__is_active=True, products__sales_channel__in=SOLD_ONLINE))
         ).order_by("-product_count")[:4],
     }
     return render(request, "core/home.html", context)

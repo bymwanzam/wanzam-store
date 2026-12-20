@@ -165,3 +165,54 @@ class BarcodeTests(MarketplaceTestCase):
         ProductVariant.objects.create(product=self.pa, name="Red", stock=1, barcode="777")
         resp = self.client.get(reverse("stores:product_list"), {"q": "777"})
         self.assertEqual([p.name for p in resp.context["page"]], ["Phone"])
+
+
+class SalesChannelTests(MarketplaceTestCase):
+    """A product is sold online, in the vendor's shop, or both."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.vendor_a)
+
+    def set_channel(self, channel):
+        self.pa.sales_channel = channel
+        self.pa.save()
+
+    def register_names(self):
+        return [p["name"] for p in self.client.get(reverse("stores:pos")).context["products"]]
+
+    def test_shop_only_is_hidden_online_but_sold_in_store(self):
+        self.set_channel(Product.Channel.IN_STORE)
+        self.assertEqual(self.client.get(self.pa.get_absolute_url()).status_code, 404)
+        self.assertNotIn(self.pa, Product.objects.visible())
+        self.client.post(reverse("cart:add", args=[self.pa.pk]), {"quantity": 1})
+        self.assertFalse(self.client.session.get("cart"))
+        self.assertEqual(self.register_names(), ["Phone"])
+        self.client.post(reverse("stores:pos"), {"lines": json.dumps([{"product": self.pa.pk, "qty": 1}]),
+                                                 "payment_method": "cash"})
+        self.assertEqual(PosSale.objects.count(), 1)
+
+    def test_online_only_is_not_at_the_register(self):
+        self.set_channel(Product.Channel.ONLINE)
+        self.assertEqual(self.client.get(self.pa.get_absolute_url()).status_code, 200)
+        self.assertEqual(self.register_names(), [])
+        resp = self.client.post(reverse("stores:pos"), {"lines": json.dumps([{"product": self.pa.pk, "qty": 1}]),
+                                                        "payment_method": "cash"})
+        self.assertContains(resp, "is not set to be sold in your shop")
+        self.assertFalse(PosSale.objects.exists())
+
+    def test_hidden_products_are_not_sold_anywhere(self):
+        self.pa.is_active = False
+        self.pa.save()
+        self.assertEqual(self.register_names(), [])
+
+    def test_chosen_when_adding_a_product(self):
+        resp = self.client.get(reverse("stores:product_create"))
+        self.assertContains(resp, "Where do you sell it?")
+        self.assertContains(resp, 'value="both"')
+        data = {"name": "Walk-in Kettle", "category": self.cat.pk, "price": "80.00", "stock": "5", "is_active": "on",
+                "sales_channel": "in_store", "opt-TOTAL_FORMS": "0", "opt-INITIAL_FORMS": "0",
+                "opt-MIN_NUM_FORMS": "0", "opt-MAX_NUM_FORMS": "50"}
+        self.assertRedirects(self.client.post(reverse("stores:product_create"), data), reverse("stores:product_list"))
+        self.assertEqual(Product.objects.get(name="Walk-in Kettle").sales_channel, "in_store")
+        self.assertContains(self.client.get(reverse("stores:product_list")), "Shop only")

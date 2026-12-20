@@ -6,6 +6,18 @@
 <form method="post" enctype="multipart/form-data">{% csrf_token %}
   <div class="card">
     {% if form.non_field_errors %}<ul class="errorlist">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+    <fieldset class="channel-pick">
+      <legend>Where do you sell it? <span aria-hidden="true" style="color:var(--pink)">*</span></legend>
+      {% for choice in form.sales_channel %}
+      <label class="channel-opt">
+        {{ choice.tag }}
+        <span><strong>{{ choice.choice_label }}</strong>
+          <span class="small muted">{% if choice.data.value == "both" %}Customers can order it on the website, and you can sell it to walk-in customers.{% elif choice.data.value == "online" %}Only on the website. It won't show at your point of sale.{% else %}Only to walk-in customers, with your point of sale. It won't show on the website.{% endif %}</span></span>
+      </label>
+      {% endfor %}
+      <p class="small muted" style="margin:.4rem 0 0">Both ways share the same stock.</p>
+      {% for e in form.sales_channel.errors %}<div class="errors">{{ e }}</div>{% endfor %}
+    </fieldset>
     <div class="form-grid">
       {% include "partials/field.html" with field=form.name span=1 %}
       {% include "partials/field.html" with field=form.category %}
@@ -82,4 +94,5 @@
   </div>
 </form>
 {% endblock %}
-{% block scripts %}{% load static %}<script src="{% static 'js/option-presets.js' %}" defer></script>{% endblock %}
+{% block scripts %}{% load static %}<script src="{% static 'js/option-presets.js' %}" defer></script>
+<script src="{% static 'js/stock-total.js' %}" defer></script>{% endblock %}

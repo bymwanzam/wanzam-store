@@ -607,3 +607,14 @@ a.vx-line-img:hover img { transform: scale(1.06); }
 .app-shell .auth-google { display: flex; align-items: center; justify-content: center; gap: 10px; padding: .85em 1.2em; border-radius: 12px; background: var(--vx-surface); font-weight: 650; }
 .app-shell .auth-google:hover { border-color: #4285f4; color: inherit; }
 .app-shell .auth-google + .auth-divider { margin-top: 18px; }
+
+/* Product form: where the vendor sells the product (online, in their shop, or both) */
+.channel-pick { border: 0; padding: 0; margin: 0 0 1.2rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.channel-pick legend { font-weight: 700; margin-bottom: 8px; padding: 0; }
+.channel-pick > p, .channel-pick > .errors { grid-column: 1 / -1; }
+.channel-opt { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--vx-line); border-radius: 12px; cursor: pointer; font-weight: 400 !important; }
+.channel-opt input { margin-top: 3px; }
+.channel-opt strong { display: block; margin-bottom: 2px; }
+.channel-opt:has(input:checked) { border-color: #ec407a; background: rgba(236, 64, 122, .06); }
+.app-shell .vx-main input.is-computed { background: var(--vx-surface-2); color: var(--vx-muted); cursor: not-allowed; }
+.stock-total-note { color: #b45309 !important; }
